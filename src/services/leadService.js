@@ -3,203 +3,156 @@ const logger = require("../utils/logger");
 const { LEADS_FILE, QUOTES_FILE } = require("../utils/constants");
 const { isConnected } = require("../utils/db");
 const Lead = require("../models/Lead");
+const { createCollection, mergeById } = require("./contentStore");
 const { getServiceById } = require("./serviceCatalogService");
 
+const LEAD_STATUSES = ["new", "contacted", "qualified", "proposal", "won", "lost"];
+
 let leadsCache = null;
-let quotesCache = null;
-
-function loadLeads() {
-  leadsCache = loadJSON(LEADS_FILE, []);
-  return leadsCache;
-}
-
-function loadQuotes() {
-  quotesCache = loadJSON(QUOTES_FILE, []);
-  return quotesCache;
-}
+const quoteStore = createCollection("quotes", QUOTES_FILE, [], { merge: mergeById("quoteId") });
 
 function getAllLeads() {
-  if (!leadsCache) loadLeads();
+  if (!leadsCache) leadsCache = loadJSON(LEADS_FILE, []);
   return leadsCache;
-}
-
-function getAllQuotes() {
-  if (!quotesCache) loadQuotes();
-  return quotesCache;
 }
 
 function saveLeads(leads) {
   leadsCache = leads;
-  saveJSON(LEADS_FILE, leadsCache);
-  return leadsCache;
+  return saveJSON(LEADS_FILE, leadsCache);
 }
 
-function saveQuotes(quotes) {
-  quotesCache = quotes;
-  saveJSON(QUOTES_FILE, quotesCache);
-  return quotesCache;
-}
+const getAllQuotes = () => quoteStore.get();
 
 async function createLead(data) {
-  const leads = getAllLeads();
-  const leadId = `lead_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-
-  const newLead = {
-    leadId,
+  const now = new Date().toISOString();
+  const lead = {
+    leadId: `lead_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
     telegramId: Number(data.telegramId),
-    customerName: data.customerName || "Valued Client",
+    customerName: data.customerName || "Customer",
     username: data.username || null,
-    serviceType: data.serviceType || "General Consultation",
+    serviceType: data.serviceType || "General consultation",
     serviceId: data.serviceId || null,
     projectDescription: data.projectDescription || "",
     budgetTimeline: data.budgetTimeline || data.budget || "Flexible",
     contactInfo: data.contactInfo || data.contact || "N/A",
     quoteEstimate: data.quoteEstimate || null,
     currency: data.currency || "USD",
+    lang: data.lang || "english",
     status: "new",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    replies: [],
+    createdAt: now,
+    updatedAt: now,
   };
 
-  // 1. Always save in resilient local JSON
-  leads.unshift(newLead);
-  saveLeads(leads);
-  logger.info(`New lead created locally: ${leadId} for user ${data.telegramId}`);
-
-  // 2. Selectively persist in MongoDB if connected
+  const savedLocally = saveLeads([lead, ...getAllLeads()]);
+  let savedToDatabase = false;
   if (isConnected()) {
     try {
-      await Lead.create({
-        leadId: newLead.leadId,
-        telegramId: newLead.telegramId,
-        customerName: newLead.customerName,
-        serviceType: newLead.serviceType,
-        projectDescription: newLead.projectDescription,
-        budgetTimeline: newLead.budgetTimeline,
-        contactInfo: newLead.contactInfo,
-        quoteEstimate: newLead.quoteEstimate,
-        currency: newLead.currency,
-        status: newLead.status,
-      });
-      logger.info(`Lead ${leadId} successfully written to MongoDB.`);
+      await Lead.create(lead);
+      savedToDatabase = true;
     } catch (err) {
-      logger.warn(`Failed to write lead ${leadId} to MongoDB: ${err.message}`);
+      logger.warn(`Failed to write lead ${lead.leadId} to MongoDB: ${err.message}`);
     }
   }
+  if (!savedLocally && !savedToDatabase) throw new Error("The request could not be saved.");
+  logger.info(`Lead ${lead.leadId} created for user ${data.telegramId}`);
 
-  // Also create a linked quotation record if service is known
-  if (data.serviceId || data.quoteEstimate) {
-    createQuoteRecord(newLead);
-  }
-
-  return newLead;
+  if (data.serviceId || data.quoteEstimate) createQuoteRecord(lead);
+  return lead;
 }
 
 function createQuoteRecord(lead) {
-  const quotes = getAllQuotes();
-  const quoteId = `quote_${Date.now()}`;
   const service = lead.serviceId ? getServiceById(lead.serviceId) : null;
-  const basePrice = service ? service.startingPrice : (lead.quoteEstimate || 0);
-
-  const newQuote = {
-    quoteId,
+  const quote = {
+    quoteId: `quote_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
     leadId: lead.leadId,
     telegramId: lead.telegramId,
     customerName: lead.customerName,
     serviceId: lead.serviceId,
     serviceName: service ? service.name : lead.serviceType,
-    estimatedPrice: basePrice,
-    currency: service ? service.currency : (lead.currency || "USD"),
+    estimatedPrice: service ? service.startingPrice : lead.quoteEstimate,
+    currency: service ? service.currency : lead.currency,
     status: "draft",
     createdAt: new Date().toISOString(),
   };
-
-  quotes.unshift(newQuote);
-  saveQuotes(quotes);
-  return newQuote;
+  quoteStore.set([quote, ...getAllQuotes()]);
+  return quote;
 }
 
 function getLeadById(leadId) {
-  return getAllLeads().find((l) => l.leadId === leadId) || null;
+  return getAllLeads().find((lead) => lead.leadId === leadId) || null;
+}
+
+function updateLead(leadId, changes) {
+  const lead = getLeadById(leadId);
+  if (!lead) return null;
+
+  Object.assign(lead, changes, { updatedAt: new Date().toISOString() });
+  saveLeads(getAllLeads());
+
+  if (isConnected()) {
+    Lead.updateOne({ leadId }, { $set: { ...changes, updatedAt: new Date() } })
+      .catch((err) => logger.warn(`Failed to update lead ${leadId} in MongoDB: ${err.message}`));
+  }
+  return lead;
 }
 
 async function updateLeadStatus(leadId, newStatus) {
-  const allowed = ["new", "contacted", "qualified", "proposal", "won", "lost"];
-  if (!allowed.includes(newStatus)) return null;
+  return LEAD_STATUSES.includes(newStatus) ? updateLead(leadId, { status: newStatus }) : null;
+}
 
-  const leads = getAllLeads();
-  const lead = leads.find((l) => l.leadId === leadId);
+function recordLeadReply(leadId, text, staffId) {
+  const lead = getLeadById(leadId);
   if (!lead) return null;
-
-  lead.status = newStatus;
-  lead.updatedAt = new Date().toISOString();
-  saveLeads(leads);
-
-  if (isConnected()) {
-    Lead.updateOne({ leadId }, { $set: { status: newStatus, updatedAt: new Date() } })
-      .catch((err) => logger.warn(`Failed to update lead status in MongoDB: ${err.message}`));
-  }
-
-  return lead;
+  const reply = { text, staffId: Number(staffId), sentAt: new Date().toISOString() };
+  return updateLead(leadId, {
+    replies: [...(lead.replies || []), reply],
+    status: !lead.status || lead.status === "new" ? "contacted" : lead.status,
+  });
 }
 
 function getLeadSummary() {
   const leads = getAllLeads();
-  const summary = {
-    total: leads.length,
-    new: 0,
-    contacted: 0,
-    qualified: 0,
-    proposal: 0,
-    won: 0,
-    lost: 0,
-  };
-
-  for (const l of leads) {
-    const st = l.status || "new";
-    if (summary[st] !== undefined) {
-      summary[st]++;
-    } else {
-      summary.new++;
-    }
+  const summary = { total: leads.length };
+  for (const status of LEAD_STATUSES) summary[status] = 0;
+  for (const lead of leads) {
+    summary[LEAD_STATUSES.includes(lead.status) ? lead.status : "new"]++;
   }
-
   return summary;
 }
 
-async function syncPendingLeadsToDB() {
+/** Send leads missing from MongoDB, and load leads missing from this machine. */
+async function syncLeadsWithDB() {
   if (!isConnected()) return;
-  const localLeads = getAllLeads();
-  for (const l of localLeads) {
+
+  const remote = await Lead.find({}).lean();
+  const remoteIds = new Set(remote.map((lead) => lead.leadId));
+  for (const lead of getAllLeads()) {
+    if (remoteIds.has(lead.leadId)) continue;
     try {
-      const exists = await Lead.findOne({ leadId: l.leadId });
-      if (!exists) {
-        await Lead.create({
-          leadId: l.leadId,
-          telegramId: l.telegramId,
-          customerName: l.customerName,
-          serviceType: l.serviceType,
-          projectDescription: l.projectDescription,
-          budgetTimeline: l.budgetTimeline,
-          contactInfo: l.contactInfo,
-          quoteEstimate: l.quoteEstimate,
-          currency: l.currency,
-          status: l.status,
-        });
-        logger.info(`Synced pending local lead ${l.leadId} to MongoDB Atlas.`);
-      }
+      await Lead.create(lead);
     } catch (err) {
-      logger.warn(`Failed to sync lead ${l.leadId} to DB: ${err.message}`);
+      logger.warn(`Failed to sync lead ${lead.leadId} to MongoDB: ${err.message}`);
     }
   }
+
+  const toIso = (value) => (value ? new Date(value).toISOString() : null);
+  const restored = remote.map(({ _id, __v, ...lead }) => ({
+    ...lead,
+    createdAt: toIso(lead.createdAt),
+    updatedAt: toIso(lead.updatedAt),
+  }));
+  saveLeads(mergeById("leadId")(getAllLeads(), restored));
 }
 
 module.exports = {
+  LEAD_STATUSES,
   createLead,
   getAllLeads,
   getLeadById,
   updateLeadStatus,
+  recordLeadReply,
   getLeadSummary,
   getAllQuotes,
-  syncPendingLeadsToDB,
+  syncLeadsWithDB,
 };

@@ -1,3 +1,4 @@
+const { DATA_DIR } = require("./test_support");
 const assert = require("assert");
 const path = require("path");
 
@@ -131,7 +132,7 @@ const {
 } = require("./src/services/productCatalogService");
 
 const products = getAllProducts();
-assert.ok(products.length >= 3, "Products catalog must have at least 3 initial products");
+assert.deepStrictEqual(products, [], "No product is listed until the company confirms one");
 
 const testProd = addProduct({
   name: "Ariiti Test App",
@@ -164,7 +165,7 @@ const {
 } = require("./src/services/portfolioService");
 
 const portfolio = getAllPortfolio();
-assert.ok(portfolio.length >= 3, "Portfolio must contain projects");
+assert.ok(portfolio.some((p) => p.title === "Ariiti Market" && p.isActive), "The published project is listed");
 
 const testPort = addPortfolioProject({
   title: "Test FinTech Project",
@@ -212,15 +213,21 @@ const customerMenu = getMainMenuKeyboard("english", false);
 const customerButtons = customerMenu.inline_keyboard.flat().map((b) => b.text);
 const customerCallbacks = customerMenu.inline_keyboard.flat().map((b) => b.callback_data);
 
-// Verify all 8 customer menu items exist
-assert.ok(customerCallbacks.includes("view_services"), "Must have Our Services button");
-assert.ok(customerCallbacks.includes("view_products"), "Must have Our Products button");
-assert.ok(customerCallbacks.includes("view_portfolio"), "Must have Our Portfolio button");
-assert.ok(customerCallbacks.includes("view_about"), "Must have About Ariiti Tech button");
-assert.ok(customerCallbacks.includes("start_quote"), "Must have Request a Service button");
-assert.ok(customerCallbacks.includes("view_contact"), "Must have Contact Us button");
-assert.ok(customerCallbacks.includes("view_channels"), "Must have Follow Our Channels button");
-assert.ok(customerCallbacks.includes("switch_lang"), "Must have Language Settings button");
+// The eight sections of the main navigation
+const sections = {
+  main_menu: "Home",
+  view_about: "About Us",
+  view_services: "Our Services",
+  view_portfolio: "Our Projects",
+  view_team: "Our Team",
+  view_contact: "Contact Us",
+  view_support: "Customer Support",
+  view_announcements: "Announcements",
+};
+for (const [action, label] of Object.entries(sections)) {
+  assert.strictEqual(customerButtons[customerCallbacks.indexOf(action)], label, `Main menu must have ${label}`);
+}
+assert.ok(customerCallbacks.includes("switch_lang"), "Must have Language button");
 assert.ok(!customerCallbacks.includes("admin_nav_main"), "Customer menu MUST NOT show Admin Control Panel");
 
 // Main menu for admin
@@ -331,10 +338,11 @@ const { handleAdminCallback } = require("./src/handlers/businessAdminHandler");
   const prohibitedPattern = /\b(wi-?fi|router|networking|network maintenance|it support)\b/i;
 
   const filesToCheck = [
-    "./data/businessConfig.json",
-    "./data/services.json",
-    "./data/products.json",
-    "./data/portfolio.json",
+    path.join(DATA_DIR, "businessConfig.json"),
+    path.join(DATA_DIR, "services.json"),
+    path.join(DATA_DIR, "products.json"),
+    path.join(DATA_DIR, "portfolio.json"),
+    "./src/config/companyDefaults.js",
     "./src/utils/uiComponents.js",
     "./src/handlers/messageHandler.js",
     "./src/handlers/commandHandler.js",

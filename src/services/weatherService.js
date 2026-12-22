@@ -1,5 +1,6 @@
 const axios = require("axios");
 const logger = require("../utils/logger");
+const { escapeHTML } = require("../utils/helpers");
 
 const WEATHER_API_KEY = process.env.WEATHER_API_KEY || null;
 
@@ -16,7 +17,7 @@ async function getWeather(city) {
         feelsLike: d.main.feels_like,
         description: d.weather[0].description,
         humidity: d.main.humidity,
-        wind: d.wind.speed,
+        wind: Math.round(d.wind.speed * 3.6),
         icon: d.weather[0].icon,
       };
     }
@@ -42,11 +43,11 @@ async function getWeather(city) {
 
 function formatWeather(w) {
   return (
-    `🌤 *Weather in ${w.city}, ${w.country}*\n` +
-    `🌡 Temperature: ${w.temp}°C (feels like ${w.feelsLike}°C)\n` +
-    `☁ ${w.description}\n` +
-    `💧 Humidity: ${w.humidity}%\n` +
-    `💨 Wind: ${w.wind} km/h`
+    `<b>Weather in ${escapeHTML(w.city)}, ${escapeHTML(w.country)}</b>\n\n` +
+    `${escapeHTML(w.description)}\n` +
+    `Temperature: ${w.temp}°C (feels like ${w.feelsLike}°C)\n` +
+    `Humidity: ${w.humidity}%\n` +
+    `Wind: ${w.wind} km/h`
   );
 }
 

@@ -1,984 +1,596 @@
 const logger = require("../utils/logger");
-const { isAdmin, getAdminIds } = require("../services/rbacService");
+const { escapeHTML, richText, formatDate } = require("../utils/helpers");
+const { ui, normalizeLang } = require("../services/i18nService");
+const {
+  ROLE_LABELS,
+  STAFF_ROLES,
+  isStaff,
+  isPrimaryAdmin,
+  hasPermission,
+  getUserRole,
+  getAllStaff,
+  setStaffRole,
+  removeStaff,
+} = require("../services/rbacService");
 const {
   getConfig,
-  updateCompanyProfile,
   getWelcomeMessage,
-  updateWelcomeMessage,
   getSocialLinks,
-  addSocialLink,
   removeSocialLink,
   getChannelLinks,
-  addChannelLink,
   removeChannelLink,
   getMenuVisibility,
   toggleMenuSection,
+  toggleActivityFeed,
 } = require("../services/businessConfigService");
-const {
-  getAllServices,
-  getActiveServices,
-  getServiceById,
-  toggleServiceStatus,
-  updateServicePrice,
-  deleteService,
-} = require("../services/serviceCatalogService");
-const {
-  getAllProducts,
-  getActiveProducts,
-  getProductById,
-  toggleProductStatus,
-  deleteProduct,
-} = require("../services/productCatalogService");
-const {
-  getAllPortfolio,
-  getActivePortfolio,
-  getPortfolioById,
-  togglePortfolioStatus,
-  deletePortfolioProject,
-} = require("../services/portfolioService");
-const { getAllLeads, getLeadSummary } = require("../services/leadService");
+const { getUserState, clearUserState } = require("../services/memoryService");
+const { getLeadSummary } = require("../services/leadService");
+const { getInquirySummary } = require("../services/inquiryService");
 const { getCurrentMode, changeMode, getModeDisplay } = require("../services/aiModeService");
-const { getAllUsers } = require("../services/userService");
-const { getRecentLogs, logAction, clearLogs } = require("../services/actionLogService");
-const { isConnected: isDbConnected } = require("../utils/db");
-const { MODE_RULE_BASED, MODE_HYBRID, MODE_AI_ENHANCED } = require("../utils/constants");
+const { isAIEnabled } = require("../services/aiService");
+const { getAllUsers, getUserById, getUserLanguage } = require("../services/userService");
+const { getRecentLogs, logAdminAction, clearLogs } = require("../services/actionLogService");
+const { applyCommandsForUser } = require("../services/commandMenuService");
+const { broadcast, getRecipients, isBroadcastRunning } = require("../services/broadcastService");
+const { isConnected } = require("../utils/db");
+const { button, heading, inPairs, safeEditOrSend, sendScreen, formatAnnouncement } = require("../utils/uiComponents");
+const { MODE_RULE_BASED, MODE_HYBRID, MODE_AI_ENHANCED, STATE_ADMIN_BROADCAST, ROLE_CUSTOMER } = require("../utils/constants");
+const { CONTENT_TYPES, PROFILE_FIELDS, displayValue } = require("./adminContent");
+const inbox = require("./adminInbox");
+const input = require("./adminInputHandler");
+
+/**
+ * Admin panel. Every button is listed in ROUTES together with the permission it
+ * needs, so access is checked in one place before any screen is shown.
+ *
+ * ctx: { bot, chatId, messageId, userId }. messageId is set when editing.
+ */
+const PAGE_SIZE = 10;
+const MENU_LABELS = {
+  about: "About Us",
+  services: "Our Services",
+  portfolio: "Our Projects",
+  team: "Our Team",
+  contact: "Contact Us",
+  support: "Customer Support",
+  announcements: "Announcements",
+  products: "Digital Products",
+  request_service: "Request a Service",
+  channels: "Official Channels",
+  languages: "Language",
+  verify_media: "Check Image Origin",
+};
+
+const show = (ctx, text, rows) => safeEditOrSend(ctx.bot, ctx.chatId, ctx.messageId || null, text, { inline_keyboard: rows });
+const panelButton = () => button("Admin Panel", "admin_nav_main");
+const noticeLine = (notice) => (notice ? `<b>${escapeHTML(notice)}</b>\n\n` : "");
+const clip = (value, length) => {
+  const text = String(value || "");
+  return text.length > length ? `${text.slice(0, length)}...` : text;
+};
 
 // ----------------------------------------------------
-// 1. MAIN ADMIN DASHBOARD
+// Dashboard
 // ----------------------------------------------------
-async function showAdminPanel(chatId, bot, messageId = null) {
-  const config = getConfig();
-  const c = config.company || {};
-  const services = getAllServices();
-  const activeServices = getActiveServices();
-  const products = getAllProducts();
-  const portfolio = getAllPortfolio();
-  const leadSummary = getLeadSummary();
-  const userCount = getAllUsers().length;
-  const currentMode = getCurrentMode();
-  const dbStatus = isDbConnected() ? "🟢 MongoDB Connected" : "📁 Local JSON (Resilient)";
+function showAdminPanel(ctx) {
+  const can = (permission) => hasPermission(ctx.userId, permission);
+  const lines = [`Your role: ${ROLE_LABELS[getUserRole(ctx.userId)]}`];
 
-  const text =
-    `<b>🏢 ARIITI TECH — BUSINESS ADMIN DASHBOARD</b>\n\n` +
-    `🏢 <b>Company:</b> ${c.name || "Ariiti Tech"}\n` +
-    `💡 <b>Brand Message:</b> <i>"${c.brandMessage || "Building digital solutions for better businesses."}"</i>\n` +
-    `⚡ <b>Operating Mode:</b> ${getModeDisplay(currentMode)}\n` +
-    `💾 <b>Database:</b> ${dbStatus}\n\n` +
-    `<b>📊 BUSINESS METRICS</b>\n` +
-    `• <b>Services:</b> ${activeServices.length} Active / ${services.length} Total\n` +
-    `• <b>Products:</b> ${products.length} Products\n` +
-    `• <b>Portfolio:</b> ${portfolio.length} Projects\n` +
-    `• <b>Customer Leads:</b> ${leadSummary.total} (🆕 New: ${leadSummary.new}, 🤝 Won: ${leadSummary.won})\n` +
-    `• <b>Registered Users:</b> ${userCount}\n` +
-    `• <b>Admin Accounts:</b> ${getAdminIds().length}\n\n` +
-    `<i>Select an administrative management module:</i>`;
-
-  const keyboard = {
-    inline_keyboard: [
-      [
-        { text: "🛠 Manage Services", callback_data: "admin_nav_services" },
-        { text: "📦 Manage Products", callback_data: "admin_nav_products" },
-      ],
-      [
-        { text: "🚀 Manage Portfolio", callback_data: "admin_nav_portfolio" },
-        { text: "📈 Customer Leads & CRM", callback_data: "admin_nav_leads" },
-      ],
-      [
-        { text: "🏢 Business Profile & Contacts", callback_data: "admin_nav_profile" },
-        { text: "👋 Welcome Messages", callback_data: "admin_nav_welcome" },
-      ],
-      [
-        { text: "🎛 Menu Visibility", callback_data: "admin_nav_menu" },
-        { text: "⚡ Operating Mode", callback_data: "admin_nav_mode" },
-      ],
-      [
-        { text: "👥 Admins", callback_data: "admin_nav_admins" },
-        { text: "📜 Audit Logs", callback_data: "admin_nav_logs" },
-      ],
-      [
-        { text: "🔄 Refresh Dashboard", callback_data: "admin_nav_main" },
-      ],
-    ],
-  };
-
-  await renderMessage(bot, chatId, messageId, text, keyboard);
-}
-
-// ----------------------------------------------------
-// 2. SERVICES MANAGEMENT
-// ----------------------------------------------------
-async function showServicesMenu(chatId, bot, messageId = null) {
-  const services = getAllServices();
-
-  let text =
-    `<b>🛠 SERVICES MANAGEMENT</b>\n\n` +
-    `Total Services: ${services.length}\n` +
-    `Tap any service to toggle active status, adjust price, or delete:\n\n`;
-
-  const rows = [];
-  for (const s of services) {
-    const statusIcon = s.isActive ? "✅" : "⏸";
-    text += `${statusIcon} <b>${s.name}</b> ($${s.startingPrice})\n   📁 ${s.category}\n\n`;
-    rows.push([
-      {
-        text: `${statusIcon} ${s.name} ($${s.startingPrice})`,
-        callback_data: `admin_srv_detail_${s.id}`,
-      },
-    ]);
+  if (can("manage_inquiries")) {
+    lines.push(`New service requests: ${getLeadSummary().new}`, `New questions and feedback: ${getInquirySummary().new}`);
   }
-
-  rows.push([
-    { text: "➕ Add New Service", callback_data: "admin_srv_add_prompt" },
-  ]);
-  rows.push([
-    { text: "🔙 Back to Dashboard", callback_data: "admin_nav_main" },
-  ]);
-
-  await renderMessage(bot, chatId, messageId, text, { inline_keyboard: rows });
-}
-
-async function showServiceDetail(chatId, bot, serviceId, messageId = null) {
-  const s = getServiceById(serviceId);
-  if (!s) return showServicesMenu(chatId, bot, messageId);
-
-  const statusText = s.isActive ? "✅ ACTIVE (Visible to customers)" : "⏸ PAUSED (Hidden from customers)";
-  const toggleBtnText = s.isActive ? "⏸ Pause Service" : "▶️ Activate Service";
-
-  const text =
-    `<b>🛠 SERVICE DETAILS: ${s.name}</b>\n\n` +
-    `📌 <b>ID:</b> <code>${s.id}</code>\n` +
-    `📁 <b>Category:</b> ${s.category}\n` +
-    `📊 <b>Status:</b> ${statusText}\n` +
-    `💰 <b>Starting Price:</b> $${s.startingPrice} ${s.currency} (${s.pricingModel || "milestone"})\n` +
-    `⏱ <b>Estimated Timeline:</b> ${s.estimatedDays || 14} days\n\n` +
-    `📝 <b>Description:</b>\n${s.description}\n\n` +
-    `✨ <b>Features:</b>\n${(s.features || []).map((f) => `• ${f}`).join("\n")}`;
-
-  const keyboard = {
-    inline_keyboard: [
-      [
-        { text: toggleBtnText, callback_data: `admin_srv_toggle_${s.id}` },
-        { text: "💵 Price +/-", callback_data: `admin_srv_price_${s.id}` },
-      ],
-      [
-        { text: "🗑 Delete Service", callback_data: `admin_srv_del_${s.id}` },
-      ],
-      [
-        { text: "🔙 Back to Services", callback_data: "admin_nav_services" },
-        { text: "🏠 Dashboard", callback_data: "admin_nav_main" },
-      ],
-    ],
-  };
-
-  await renderMessage(bot, chatId, messageId, text, keyboard);
-}
-
-async function showPriceModifier(chatId, bot, serviceId, messageId = null) {
-  const s = getServiceById(serviceId);
-  if (!s) return showServicesMenu(chatId, bot, messageId);
-
-  const text =
-    `<b>💵 ADJUST STARTING PRICE: ${s.name}</b>\n\n` +
-    `Current Price: <b>$${s.startingPrice} ${s.currency}</b>\n\n` +
-    `Tap an increment or decrement:`;
-
-  const keyboard = {
-    inline_keyboard: [
-      [
-        { text: "-$100", callback_data: `admin_srv_adj_${s.id}_-100` },
-        { text: "-$50", callback_data: `admin_srv_adj_${s.id}_-50` },
-        { text: "+$50", callback_data: `admin_srv_adj_${s.id}_50` },
-        { text: "+$100", callback_data: `admin_srv_adj_${s.id}_100` },
-      ],
-      [
-        { text: "🔙 Back to Service", callback_data: `admin_srv_detail_${s.id}` },
-      ],
-    ],
-  };
-
-  await renderMessage(bot, chatId, messageId, text, keyboard);
-}
-
-// ----------------------------------------------------
-// 3. PRODUCTS MANAGEMENT
-// ----------------------------------------------------
-async function showProductsMenu(chatId, bot, messageId = null) {
-  const products = getAllProducts();
-
-  let text =
-    `<b>📦 PRODUCTS MANAGEMENT</b>\n\n` +
-    `Total Products: ${products.length}\n` +
-    `Tap any product to view details, toggle status, or delete:\n\n`;
-
-  const rows = [];
-  for (const p of products) {
-    const statusIcon = p.isActive ? "✅" : "⏸";
-    text += `${statusIcon} <b>${p.name}</b> (${p.category})\n   🏷 ${p.pricing}\n\n`;
-    rows.push([
-      {
-        text: `${statusIcon} ${p.name}`,
-        callback_data: `admin_prod_detail_${p.id}`,
-      },
-    ]);
-  }
-
-  rows.push([
-    { text: "➕ Add New Product", callback_data: "admin_prod_add_prompt" },
-  ]);
-  rows.push([
-    { text: "🔙 Back to Dashboard", callback_data: "admin_nav_main" },
-  ]);
-
-  await renderMessage(bot, chatId, messageId, text, { inline_keyboard: rows });
-}
-
-async function showProductDetail(chatId, bot, productId, messageId = null) {
-  const p = getProductById(productId);
-  if (!p) return showProductsMenu(chatId, bot, messageId);
-
-  const statusText = p.isActive ? "✅ ACTIVE (Visible to customers)" : "⏸ PAUSED (Hidden from customers)";
-  const toggleBtnText = p.isActive ? "⏸ Pause Product" : "▶️ Activate Product";
-
-  const text =
-    `<b>📦 PRODUCT DETAILS: ${p.name}</b>\n\n` +
-    `📌 <b>ID:</b> <code>${p.id}</code>\n` +
-    `📁 <b>Category:</b> ${p.category}\n` +
-    `📊 <b>Status:</b> ${statusText}\n` +
-    `🏷 <b>Pricing:</b> ${p.pricing}\n` +
-    `🌐 <b>Demo URL:</b> ${p.demoUrl || "None"}\n\n` +
-    `📝 <b>Description:</b>\n${p.description}\n\n` +
-    `✨ <b>Key Features:</b>\n${(p.features || []).map((f) => `• ${f}`).join("\n")}`;
-
-  const keyboard = {
-    inline_keyboard: [
-      [
-        { text: toggleBtnText, callback_data: `admin_prod_toggle_${p.id}` },
-        { text: "🗑 Delete Product", callback_data: `admin_prod_del_${p.id}` },
-      ],
-      [
-        { text: "🔙 Back to Products", callback_data: "admin_nav_products" },
-        { text: "🏠 Dashboard", callback_data: "admin_nav_main" },
-      ],
-    ],
-  };
-
-  await renderMessage(bot, chatId, messageId, text, keyboard);
-}
-
-// ----------------------------------------------------
-// 4. PORTFOLIO MANAGEMENT
-// ----------------------------------------------------
-async function showPortfolioMenu(chatId, bot, messageId = null) {
-  const portfolio = getAllPortfolio();
-
-  let text =
-    `<b>🚀 PORTFOLIO MANAGEMENT</b>\n\n` +
-    `Total Showcase Projects: ${portfolio.length}\n` +
-    `Tap any project to view or manage:\n\n`;
-
-  const rows = [];
-  for (const item of portfolio) {
-    const statusIcon = item.isActive ? "✅" : "⏸";
-    text += `${statusIcon} <b>${item.title}</b>\n   📁 ${item.category} | Tech: \`${item.techStack}\`\n\n`;
-    rows.push([
-      {
-        text: `${statusIcon} ${item.title.substring(0, 32)}...`,
-        callback_data: `admin_port_detail_${item.id}`,
-      },
-    ]);
-  }
-
-  rows.push([
-    { text: "➕ Add Portfolio Project", callback_data: "admin_port_add_prompt" },
-  ]);
-  rows.push([
-    { text: "🔙 Back to Dashboard", callback_data: "admin_nav_main" },
-  ]);
-
-  await renderMessage(bot, chatId, messageId, text, { inline_keyboard: rows });
-}
-
-async function showPortfolioDetail(chatId, bot, portfolioId, messageId = null) {
-  const item = getPortfolioById(portfolioId);
-  if (!item) return showPortfolioMenu(chatId, bot, messageId);
-
-  const statusText = item.isActive ? "✅ ACTIVE (Visible)" : "⏸ PAUSED (Hidden)";
-  const toggleBtnText = item.isActive ? "⏸ Pause Project" : "▶️ Activate Project";
-
-  const text =
-    `<b>🚀 PORTFOLIO DETAILS: ${item.title}</b>\n\n` +
-    `📌 <b>ID:</b> <code>${item.id}</code>\n` +
-    `📁 <b>Category:</b> ${item.category}\n` +
-    `📊 <b>Status:</b> ${statusText}\n` +
-    `🛠 <b>Tech Stack:</b> \`${item.techStack}\`\n` +
-    `🌐 <b>Live URL:</b> ${item.liveUrl || "None"}\n` +
-    `💻 <b>GitHub:</b> ${item.githubUrl || "None"}\n\n` +
-    `📝 <b>Description:</b>\n${item.description}`;
-
-  const keyboard = {
-    inline_keyboard: [
-      [
-        { text: toggleBtnText, callback_data: `admin_port_toggle_${item.id}` },
-        { text: "🗑 Delete Project", callback_data: `admin_port_del_${item.id}` },
-      ],
-      [
-        { text: "🔙 Back to Portfolio", callback_data: "admin_nav_portfolio" },
-        { text: "🏠 Dashboard", callback_data: "admin_nav_main" },
-      ],
-    ],
-  };
-
-  await renderMessage(bot, chatId, messageId, text, keyboard);
-}
-
-// ----------------------------------------------------
-// 5. WELCOME MESSAGES MANAGEMENT
-// ----------------------------------------------------
-async function showWelcomeMenu(chatId, bot, messageId = null) {
-  const en = getWelcomeMessage("english");
-  const om = getWelcomeMessage("oromo");
-  const am = getWelcomeMessage("amharic");
-
-  const text =
-    `<b>👋 CUSTOMER WELCOME MESSAGES</b>\n\n` +
-    `<b>🇺🇸 English Welcome:</b>\n<i>${en.substring(0, 140)}...</i>\n\n` +
-    `<b>🇪🇹 Afaan Oromoo Welcome:</b>\n<i>${om.substring(0, 140)}...</i>\n\n` +
-    `<b>🇪🇹 Amharic Welcome:</b>\n<i>${am.substring(0, 140)}...</i>\n\n` +
-    `<i>Tap a button below to update any language greeting:</i>`;
-
-  const keyboard = {
-    inline_keyboard: [
-      [
-        { text: "✏️ Edit English Welcome", callback_data: "admin_edit_welcome_en" },
-      ],
-      [
-        { text: "✏️ Edit Oromo Welcome", callback_data: "admin_edit_welcome_om" },
-      ],
-      [
-        { text: "✏️ Edit Amharic Welcome", callback_data: "admin_edit_welcome_am" },
-      ],
-      [
-        { text: "🔙 Back to Dashboard", callback_data: "admin_nav_main" },
-      ],
-    ],
-  };
-
-  await renderMessage(bot, chatId, messageId, text, keyboard);
-}
-
-// ----------------------------------------------------
-// 6. MENU VISIBILITY MANAGEMENT
-// ----------------------------------------------------
-async function showMenuVisibilityMenu(chatId, bot, messageId = null) {
-  const vis = getMenuVisibility();
-
-  const text =
-    `<b>🎛 CUSTOMER MAIN MENU VISIBILITY</b>\n\n` +
-    `Tap any section to toggle customer visibility on or off:\n\n` +
-    `• Our Services: ${vis.services !== false ? "✅ Visible" : "⏸ Hidden"}\n` +
-    `• Our Products: ${vis.products !== false ? "✅ Visible" : "⏸ Hidden"}\n` +
-    `• Our Portfolio: ${vis.portfolio !== false ? "✅ Visible" : "⏸ Hidden"}\n` +
-    `• About Ariiti Tech: ${vis.about !== false ? "✅ Visible" : "⏸ Hidden"}\n` +
-    `• Request a Service: ${vis.request_service !== false ? "✅ Visible" : "⏸ Hidden"}\n` +
-    `• Contact Us: ${vis.contact !== false ? "✅ Visible" : "⏸ Hidden"}\n` +
-    `• Follow Channels: ${vis.channels !== false ? "✅ Visible" : "⏸ Hidden"}\n` +
-    `• Language Settings: ${vis.languages !== false ? "✅ Visible" : "⏸ Hidden"}\n` +
-    `• Media Verification: ${vis.verify_media !== false ? "✅ Visible" : "⏸ Hidden"}\n`;
-
-  const keyboard = {
-    inline_keyboard: [
-      [
-        { text: `${vis.services !== false ? "✅" : "⏸"} Services`, callback_data: "admin_toggle_menu_services" },
-        { text: `${vis.products !== false ? "✅" : "⏸"} Products`, callback_data: "admin_toggle_menu_products" },
-      ],
-      [
-        { text: `${vis.portfolio !== false ? "✅" : "⏸"} Portfolio`, callback_data: "admin_toggle_menu_portfolio" },
-        { text: `${vis.about !== false ? "✅" : "⏸"} About`, callback_data: "admin_toggle_menu_about" },
-      ],
-      [
-        { text: `${vis.request_service !== false ? "✅" : "⏸"} Request Srv`, callback_data: "admin_toggle_menu_request_service" },
-        { text: `${vis.contact !== false ? "✅" : "⏸"} Contact`, callback_data: "admin_toggle_menu_contact" },
-      ],
-      [
-        { text: `${vis.channels !== false ? "✅" : "⏸"} Channels`, callback_data: "admin_toggle_menu_channels" },
-        { text: `${vis.languages !== false ? "✅" : "⏸"} Languages`, callback_data: "admin_toggle_menu_languages" },
-      ],
-      [
-        { text: `${vis.verify_media !== false ? "✅" : "⏸"} Media Verification (C2PA)`, callback_data: "admin_toggle_menu_verify_media" },
-      ],
-      [
-        { text: "🔙 Back to Dashboard", callback_data: "admin_nav_main" },
-      ],
-    ],
-  };
-
-  await renderMessage(bot, chatId, messageId, text, keyboard);
-}
-
-// ----------------------------------------------------
-// 7. BUSINESS PROFILE & CONTACTS MANAGEMENT
-// ----------------------------------------------------
-async function showProfileMenu(chatId, bot, messageId = null) {
-  const config = getConfig();
-  const c = config.company || {};
-  const dbStatus = isDbConnected() ? "🟢 Synced with MongoDB Atlas" : "📁 Local JSON (Resilient)";
-  const socials = getSocialLinks();
-  const channels = getChannelLinks();
-
-  const text =
-    `<b>🏢 BUSINESS PROFILE & CONTACT CHANNELS</b>\n\n` +
-    `💾 <b>Database:</b> ${dbStatus}\n\n` +
-    `🏷 <b>Company:</b> ${c.name} (${c.legalName})\n` +
-    `💡 <b>Brand Message:</b> ${c.brandMessage || c.tagline}\n` +
-    `📌 <b>Positioning:</b> ${c.positioning}\n` +
-    `📍 <b>Location:</b> ${c.location}\n` +
-    `⏰ <b>Operating Hours:</b> ${c.operatingHours}\n` +
-    `✉️ <b>Email:</b> ${c.email}\n` +
-    `📞 <b>Phone:</b> ${c.phone}\n` +
-    `📱 <b>Telegram:</b> ${c.telegramContact || c.telegram}\n` +
-    `🌐 <b>Website:</b> ${c.website}\n\n` +
-    `<b>Social Links (${socials.length}):</b>\n${socials.map((s) => `• ${s.name}: ${s.url}`).join("\n") || "None"}\n\n` +
-    `<b>Channel Links (${channels.length}):</b>\n${channels.map((ch) => `• ${ch.name}: ${ch.url}`).join("\n") || "None"}\n\n` +
-    `<i>Tap a button below to update any business detail:</i>`;
-
-  const keyboard = {
-    inline_keyboard: [
-      [
-        { text: "📞 Edit Phone", callback_data: "admin_edit_phone" },
-        { text: "✉️ Edit Email", callback_data: "admin_edit_email" },
-      ],
-      [
-        { text: "📱 Edit Telegram", callback_data: "admin_edit_telegram" },
-        { text: "📍 Edit Location", callback_data: "admin_edit_location" },
-      ],
-      [
-        { text: "⏰ Edit Hours", callback_data: "admin_edit_hours" },
-        { text: "📝 Edit About Bio", callback_data: "admin_edit_about" },
-      ],
-      [
-        { text: "🔗 Add Social Link", callback_data: "admin_add_social_prompt" },
-        { text: "📢 Add Channel Link", callback_data: "admin_add_channel_prompt" },
-      ],
-      [{ text: "🔙 Back to Dashboard", callback_data: "admin_nav_main" }],
-    ],
-  };
-
-  await renderMessage(bot, chatId, messageId, text, keyboard);
-}
-
-// ----------------------------------------------------
-// 8. LEADS & CRM PIPELINE VIEW
-// ----------------------------------------------------
-async function showLeadsMenu(chatId, bot, messageId = null) {
-  const leads = getAllLeads();
-  const summary = getLeadSummary();
-
-  let text =
-    `<b>📈 CLIENT LEADS & CRM PIPELINE</b>\n\n` +
-    `📊 <b>Pipeline Summary:</b>\n` +
-    `• 🆕 New: ${summary.new}\n` +
-    `• 📞 Contacted: ${summary.contacted}\n` +
-    `• 🎯 Qualified: ${summary.qualified}\n` +
-    `• 📝 Proposal: ${summary.proposal}\n` +
-    `• 🏆 Won: ${summary.won}\n\n` +
-    `<b>Recent Customer Inquiries:</b>\n`;
-
-  if (leads.length === 0) {
-    text += `<i>No client inquiries submitted yet.</i>\n`;
-  } else {
-    const recent = leads.slice(0, 6);
-    for (const l of recent) {
-      const timeStr = new Date(l.createdAt).toLocaleDateString();
-      text +=
-        `\n• <b>${l.customerName}</b> (<code>${l.telegramId}</code>)\n` +
-        `  🛠 ${l.serviceType} | 💰 ${l.budgetTimeline}\n` +
-        `  📞 ${l.contactInfo} | 🏷 [${(l.status || "NEW").toUpperCase()}] (${timeStr})\n`;
+  if (can("manage_content")) {
+    for (const type of Object.values(CONTENT_TYPES)) {
+      const items = type.list();
+      lines.push(`${type.title}: ${items.filter((item) => item.isActive !== false).length} published of ${items.length}`);
     }
   }
+  if (can("manage_settings")) {
+    lines.push(
+      `Registered users: ${getAllUsers().length}`,
+      `Answer mode: ${getModeDisplay(getCurrentMode())}`,
+      `Storage: ${isConnected() ? "MongoDB and local files" : "Local files only"}`
+    );
+  }
 
-  const keyboard = {
-    inline_keyboard: [
-      [{ text: "🔄 Refresh Leads", callback_data: "admin_nav_leads" }],
-      [{ text: "🔙 Back to Dashboard", callback_data: "admin_nav_main" }],
-    ],
-  };
-
-  await renderMessage(bot, chatId, messageId, text, keyboard);
+  const modules = [
+    ["Service Requests", "admin_nav_leads", "manage_inquiries"],
+    ["Questions and Feedback", "admin_nav_inquiries", "manage_inquiries"],
+    ["Announcements", "admin_nav_announcements", "manage_announcements"],
+    ["Company Information", "admin_nav_profile", "manage_company"],
+    ["Services", "admin_nav_services", "manage_content"],
+    ["Projects", "admin_nav_portfolio", "manage_content"],
+    ["Digital Products", "admin_nav_products", "manage_content"],
+    ["Team Members", "admin_nav_team", "manage_content"],
+    ["Welcome Message", "admin_nav_welcome", "manage_content"],
+    ["Links and Channels", "admin_nav_links", "manage_company"],
+    ["Menu Sections", "admin_nav_menu", "manage_settings"],
+    ["Answers and Alerts", "admin_nav_mode", "manage_settings"],
+    ["Message to All Users", "admin_nav_broadcast", "broadcast"],
+    ["Admin Access", "admin_nav_admins", "manage_admins"],
+    ["Activity Log", "admin_nav_logs", "view_logs"],
+  ];
+  const rows = inPairs(modules.filter(([, , permission]) => can(permission)).map(([label, action]) => button(label, action)));
+  rows.push([button("Refresh", "admin_nav_main"), button("Main Menu", "main_menu")]);
+  return show(ctx, `${heading("Ariiti Tech - Admin Panel")}\n\n${lines.map(escapeHTML).join("\n")}\n\nPlease select a section.`, rows);
 }
 
 // ----------------------------------------------------
-// 9. OPERATING MODE SELECTOR
+// Services, products, projects, team and announcements
 // ----------------------------------------------------
-async function showModeSelector(chatId, bot, messageId = null) {
+const itemName = (item) => item.name || item.title || "Untitled";
+const itemStatus = (item) => (item.isActive !== false ? "Published" : "Hidden");
+
+function showContentList(ctx, kind, page = 0, notice = "") {
+  const type = CONTENT_TYPES[kind];
+  const items = type.list();
+  const lastPage = Math.max(0, Math.ceil(items.length / PAGE_SIZE) - 1);
+  const current = Math.min(Math.max(0, page), lastPage);
+
+  const rows = items
+    .slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE)
+    .map((item) => [button(clip(`${itemStatus(item)}: ${itemName(item)}`, 60), `admin_${kind}_detail_${item.id}`)]);
+  const paging = [];
+  if (current > 0) paging.push(button("Previous", `admin_page_${kind}_${current - 1}`));
+  if (current < lastPage) paging.push(button("Next", `admin_page_${kind}_${current + 1}`));
+  if (paging.length) rows.push(paging);
+  rows.push([button(`Add ${type.singular}`, `admin_${kind}_add_prompt`), panelButton()]);
+
+  const published = items.filter((item) => item.isActive !== false).length;
+  const hint = items.length ? "Select an entry to edit, publish, hide or delete it." : "There are no entries yet.";
+  const note = type.note ? `\n\n${escapeHTML(type.note)}` : "";
+  return show(ctx, `${noticeLine(notice)}${heading(type.title)}\n\nPublished: ${published} of ${items.length}${note}\n\n${hint}`, rows);
+}
+
+function showContentDetail(ctx, kind, id, notice = "") {
+  const type = CONTENT_TYPES[kind];
+  const item = type.find(id);
+  if (!item) return showContentList(ctx, kind, 0, "That entry no longer exists.");
+
+  const fields = type.fields.map((field) => `<b>${escapeHTML(field.label)}</b>\n${escapeHTML(clip(displayValue(field, item[field.key]), 1500))}`);
+  const isPublished = item.isActive !== false;
+  const rows = [
+    [button("Edit", `admin_${kind}_edit_${id}`), button(isPublished ? "Hide" : "Publish", `admin_${kind}_toggle_${id}`)],
+    [button("Delete", `admin_${kind}_del_${id}`)],
+  ];
+  if (kind === "ann" && isPublished && hasPermission(ctx.userId, "broadcast")) {
+    rows.unshift([button("Send to All Users", `admin_ann_send_${id}`)]);
+  }
+  rows.push([button("Back", `admin_nav_${type.nav}`), panelButton()]);
+
+  const status = isPublished ? "Published (customers can see it)" : "Hidden (only staff can see it)";
+  return show(ctx, `${noticeLine(notice)}${heading(itemName(item))}\nStatus: ${status}\n\n${fields.join("\n\n")}`, rows);
+}
+
+function showFieldPicker(ctx, kind, id) {
+  const type = CONTENT_TYPES[kind];
+  const item = type.find(id);
+  if (!item) return showContentList(ctx, kind);
+  // The field goes in as a number, because button data is limited to 64 bytes.
+  const rows = inPairs(type.fields.map((field, index) => button(field.label, `admin_${kind}_field_${index}_${id}`)));
+  rows.push([button("Back", `admin_${kind}_detail_${id}`)]);
+  return show(ctx, `${heading(`Edit: ${itemName(item)}`)}\n\nWhich part would you like to change?`, rows);
+}
+
+function toggleContent(ctx, kind, id) {
+  const type = CONTENT_TYPES[kind];
+  const item = type.toggle(id);
+  if (!item) return showContentList(ctx, kind);
+  logAdminAction(ctx.userId, `${item.isActive ? "Published" : "Hid"} ${type.singular} "${itemName(item)}"`);
+  return showContentDetail(ctx, kind, id, item.isActive ? "Published. Customers can see it now." : "Hidden from customers.");
+}
+
+function confirmDelete(ctx, kind, id) {
+  const type = CONTENT_TYPES[kind];
+  const item = type.find(id);
+  if (!item) return showContentList(ctx, kind);
+  return show(
+    ctx,
+    `${heading(`Delete this ${type.singular}?`)}\n\n${escapeHTML(itemName(item))}\n\nThis cannot be undone. To remove it from the customer menu only, use Hide.`,
+    [[button("Delete Permanently", `admin_${kind}_delok_${id}`), button("Keep", `admin_${kind}_detail_${id}`)]]
+  );
+}
+
+function deleteContent(ctx, kind, id) {
+  const type = CONTENT_TYPES[kind];
+  const item = type.find(id);
+  if (!item || !type.remove(id)) return showContentList(ctx, kind);
+  logAdminAction(ctx.userId, `Deleted ${type.singular} "${itemName(item)}"`);
+  return showContentList(ctx, kind, 0, `"${itemName(item)}" was deleted.`);
+}
+
+// ----------------------------------------------------
+// Company information, links and welcome message
+// ----------------------------------------------------
+function showProfile(ctx, notice = "") {
+  const company = getConfig().company;
+  const lines = PROFILE_FIELDS
+    .filter((field) => !/(Or|Am)$/.test(field.key))
+    .map((field) => `<b>${escapeHTML(field.label)}:</b> ${escapeHTML(clip(displayValue(field, company[field.key]), 250))}`);
+  const rows = inPairs(PROFILE_FIELDS.map((field) => button(field.label, `admin_edit_${field.key}`)));
+  rows.push([button("Links and Channels", "admin_nav_links"), panelButton()]);
+  return show(
+    ctx,
+    `${noticeLine(notice)}${heading("Company Information")}\n\n${lines.join("\n\n")}\n\nFields without a value are not shown to customers. Select a field to change it.`,
+    rows
+  );
+}
+
+const linkLists = () => ({ social: getSocialLinks(), channel: getChannelLinks() });
+
+function showLinks(ctx, notice = "") {
+  const { social, channel } = linkLists();
+  const describe = (links) => links.map((link) => `${escapeHTML(link.name)}\n${escapeHTML(link.url)}`).join("\n\n") || "None";
+  const removeButtons = (list, links) => links.map((link, index) => button(clip(`Remove ${link.name}`, 40), `admin_link_del_${list}_${index}`));
+  const rows = [
+    [button("Add Channel", "admin_add_channel_prompt"), button("Add Social Page", "admin_add_social_prompt")],
+    ...inPairs([...removeButtons("channel", channel), ...removeButtons("social", social)]),
+    [button("Company Information", "admin_nav_profile"), panelButton()],
+  ];
+  return show(
+    ctx,
+    `${noticeLine(notice)}${heading("Links and Channels")}\n\n${heading("Telegram channels")}\n${describe(channel)}\n\n${heading("Social pages")}\n${describe(social)}`,
+    rows
+  );
+}
+
+function confirmLinkRemoval(ctx, list, index) {
+  const link = linkLists()[list][index];
+  if (!link) return showLinks(ctx);
+  return show(ctx, `${heading("Remove this link?")}\n\n${escapeHTML(link.name)}\n${escapeHTML(link.url)}`, [
+    [button("Remove", `admin_link_delok_${list}_${index}`), button("Keep", "admin_nav_links")],
+  ]);
+}
+
+function removeLink(ctx, list, index) {
+  const link = linkLists()[list][index];
+  if (!link) return showLinks(ctx);
+  if (list === "social") removeSocialLink(link.name);
+  else removeChannelLink(link.name);
+  logAdminAction(ctx.userId, `Removed the link "${link.name}"`);
+  return showLinks(ctx, `"${link.name}" was removed.`);
+}
+
+function showWelcome(ctx, notice = "") {
+  const { WELCOME_LANGUAGES, WELCOME_KEYS } = input;
+  const messages = Object.entries(WELCOME_LANGUAGES).map(
+    ([code, label]) => `${heading(label)}\n${richText(clip(getWelcomeMessage(WELCOME_KEYS[code]), 1000))}`
+  );
+  return show(ctx, `${noticeLine(notice)}${heading("Welcome Message")}\n\n${messages.join("\n\n")}`, [
+    ...inPairs(Object.entries(WELCOME_LANGUAGES).map(([code, label]) => button(`Edit ${label}`, `admin_edit_welcome_${code}`))),
+    [panelButton()],
+  ]);
+}
+
+// ----------------------------------------------------
+// Settings
+// ----------------------------------------------------
+function showMenuSections(ctx) {
+  const visibility = getMenuVisibility();
+  const rows = inPairs(
+    Object.entries(MENU_LABELS).map(([key, label]) => button(`${visibility[key] !== false ? "Shown" : "Hidden"}: ${label}`, `admin_toggle_menu_${key}`))
+  );
+  rows.push([panelButton()]);
+  return show(ctx, `${heading("Menu Sections")}\n\nSelect a section to show it in the customer menu or hide it.`, rows);
+}
+
+function toggleSection(ctx, key) {
+  const visible = toggleMenuSection(key);
+  if (visible !== null) logAdminAction(ctx.userId, `${visible ? "Showed" : "Hid"} the menu section ${key}`);
+  return showMenuSections(ctx);
+}
+
+function showSettings(ctx) {
   const current = getCurrentMode();
-
+  const feed = getConfig().notificationPreferences.activityFeed;
+  const modes = [MODE_RULE_BASED, MODE_HYBRID, MODE_AI_ENHANCED];
+  const aiStatus = isAIEnabled()
+    ? "An AI key is set, so AI can answer when no topic matches."
+    : "No AI key is set, so the bot answers from its menus and topics in every mode.";
   const text =
-    `<b>⚡ ARIITI TECH OPERATING MODE</b>\n\n` +
-    `Current Mode: <b>${getModeDisplay(current)}</b>\n\n` +
-    `<b>Available Modes:</b>\n\n` +
-    `🟢 <b>Mode A (Rule-Based Only):</b>\n` +
-    `Zero external API dependencies. 100% fast, private, and offline resilient using local NLU & rule engine.\n\n` +
-    `🟡 <b>Mode B (Hybrid - Recommended):</b>\n` +
-    `Attempts optional AI enhancement for conversational flexibility, and automatically falls back to local NLU on any timeout, error, or quota limit.\n\n` +
-    `🟣 <b>Mode C (AI-Enhanced):</b>\n` +
-    `Prioritizes advanced generative responses when AI providers are configured.\n\n` +
-    `<i>Tap a button below to switch operating mode instantly:</i>`;
+    `${heading("Answers and Alerts")}\n\n` +
+    `Answer mode: <b>${escapeHTML(getModeDisplay(current))}</b>\n${aiStatus}\n\n` +
+    `Copies of customer messages to administrators: <b>${feed ? "On" : "Off"}</b>\n` +
+    `New requests, questions and feedback are always sent to staff.`;
+  return show(ctx, text, [
+    ...modes.filter((mode) => mode !== current).map((mode) => [button(`Use: ${getModeDisplay(mode)}`, `admin_set_mode_${mode}`)]),
+    [button(feed ? "Turn Message Copies Off" : "Turn Message Copies On", "admin_toggle_feed")],
+    [panelButton()],
+  ]);
+}
 
-  const keyboard = {
-    inline_keyboard: [
-      [{ text: "🟢 Mode A (Rule-Based Only)", callback_data: `admin_set_mode_${MODE_RULE_BASED}` }],
-      [{ text: "🟡 Mode B (Hybrid)", callback_data: `admin_set_mode_${MODE_HYBRID}` }],
-      [{ text: "🟣 Mode C (AI-Enhanced)", callback_data: `admin_set_mode_${MODE_AI_ENHANCED}` }],
-      [{ text: "🔙 Back to Dashboard", callback_data: "admin_nav_main" }],
-    ],
-  };
+function setMode(ctx, mode) {
+  if ([MODE_RULE_BASED, MODE_HYBRID, MODE_AI_ENHANCED].includes(mode)) {
+    changeMode(mode);
+    logAdminAction(ctx.userId, `Changed the answer mode to ${mode}`);
+  }
+  return showSettings(ctx);
+}
 
-  await renderMessage(bot, chatId, messageId, text, keyboard);
+function toggleFeed(ctx) {
+  const enabled = toggleActivityFeed();
+  logAdminAction(ctx.userId, `Turned message copies ${enabled ? "on" : "off"}`);
+  return showSettings(ctx);
 }
 
 // ----------------------------------------------------
-// 10. ADMIN ACCOUNTS & LOGS
+// Admin access
 // ----------------------------------------------------
-async function showAdminsMenu(chatId, bot, messageId = null) {
-  const adminIds = getAdminIds();
-
-  let text =
-    `<b>👥 ADMINISTRATOR ACCOUNTS</b>\n\n` +
-    `Only authorized administrators can access this menu and configure services.\n\n` +
-    `<b>Authorized Admins:</b>\n`;
-
-  for (const id of adminIds) {
-    const isPrimary = String(id) === "7458921957" ? " (Primary Owner)" : "";
-    text += `• <code>${id}</code>${isPrimary}\n`;
-  }
-
-  const keyboard = {
-    inline_keyboard: [
-      [{ text: "🔙 Back to Dashboard", callback_data: "admin_nav_main" }],
-    ],
-  };
-
-  await renderMessage(bot, chatId, messageId, text, keyboard);
+function personLabel(id) {
+  const user = getUserById(id);
+  if (!user) return String(id);
+  return `${user.firstName || "User"}${user.username ? ` (@${user.username})` : ""}`;
 }
 
-async function showLogsMenu(chatId, bot, messageId = null) {
-  const logs = getRecentLogs(10);
-
-  let text = `<b>📜 RECENT SECURITY & AUDIT LOGS</b>\n\n`;
-
-  if (logs.length === 0) {
-    text += `<i>No recent activity logs recorded.</i>\n`;
-  } else {
-    for (const entry of logs) {
-      const time = new Date(entry.timestamp).toLocaleTimeString();
-      const user = entry.userName || entry.userId || "System";
-      const cat = entry.category ? `[${entry.category.toUpperCase()}]` : "";
-      const msg = entry.text || entry.message || entry.event || "";
-      text += `• ${cat} <b>${time}</b> (${user}): ${msg.substring(0, 50)}\n`;
-    }
-  }
-
-  const keyboard = {
-    inline_keyboard: [
-      [
-        { text: "🔄 Refresh Logs", callback_data: "admin_nav_logs" },
-        { text: "🗑 Clear Logs", callback_data: "admin_clear_logs_confirm" },
-      ],
-      [{ text: "🔙 Back to Dashboard", callback_data: "admin_nav_main" }],
-    ],
-  };
-
-  await renderMessage(bot, chatId, messageId, text, keyboard);
+function showStaff(ctx, notice = "") {
+  const staff = getAllStaff();
+  const lines = staff.map(
+    (member) =>
+      `<b>${escapeHTML(personLabel(member.id))}</b>\n<code>${member.id}</code> - ${ROLE_LABELS[member.role]}${member.isPrimary ? " (primary)" : ""}`
+  );
+  const rows = staff.filter((member) => !member.isPrimary).map((member) => [button(clip(personLabel(member.id), 50), `admin_staff_view_${member.id}`)]);
+  rows.push([button("Add Staff Member", "admin_staff_add"), panelButton()]);
+  return show(
+    ctx,
+    `${noticeLine(notice)}${heading("Admin Access")}\n\n${lines.join("\n\n")}\n\n` +
+      `Administrator: full access.\nContent editor: company information, services, products, projects, team and announcements.\nSupport agent: service requests, questions and feedback.`,
+    rows
+  );
 }
 
-// ----------------------------------------------------
-// ROUTING ADMIN CALLBACKS
-// ----------------------------------------------------
-async function handleAdminCallback(action, callbackQuery, bot) {
-  const chatId = callbackQuery.message?.chat?.id;
-  const messageId = callbackQuery.message?.message_id;
-  const userId = callbackQuery.from?.id;
-
-  if (!isAdmin(userId)) {
-    await bot.answerCallbackQuery(callbackQuery.id, { text: "⛔ Access Denied: Admin authorization required.", show_alert: true });
-    return true;
-  }
-
-  // Navigation
-  if (action === "admin_nav_main") {
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showAdminPanel(chatId, bot, messageId);
-    return true;
-  }
-  if (action === "admin_nav_services") {
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showServicesMenu(chatId, bot, messageId);
-    return true;
-  }
-  if (action === "admin_nav_products") {
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showProductsMenu(chatId, bot, messageId);
-    return true;
-  }
-  if (action === "admin_nav_portfolio") {
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showPortfolioMenu(chatId, bot, messageId);
-    return true;
-  }
-  if (action === "admin_nav_welcome") {
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showWelcomeMenu(chatId, bot, messageId);
-    return true;
-  }
-  if (action === "admin_nav_menu") {
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showMenuVisibilityMenu(chatId, bot, messageId);
-    return true;
-  }
-  if (action === "admin_nav_profile") {
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showProfileMenu(chatId, bot, messageId);
-    return true;
-  }
-  if (action === "admin_nav_leads") {
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showLeadsMenu(chatId, bot, messageId);
-    return true;
-  }
-  if (action === "admin_nav_mode") {
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showModeSelector(chatId, bot, messageId);
-    return true;
-  }
-  if (action === "admin_nav_admins") {
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showAdminsMenu(chatId, bot, messageId);
-    return true;
-  }
-  if (action === "admin_nav_logs") {
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showLogsMenu(chatId, bot, messageId);
-    return true;
-  }
-
-  // Services actions
-  if (action.startsWith("admin_srv_detail_")) {
-    const id = action.replace("admin_srv_detail_", "");
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showServiceDetail(chatId, bot, id, messageId);
-    return true;
-  }
-  if (action.startsWith("admin_srv_toggle_")) {
-    const id = action.replace("admin_srv_toggle_", "");
-    const updated = toggleServiceStatus(id);
-    const word = updated?.isActive ? "activated" : "paused";
-    logAction("security", `Service ${id} ${word} by Admin ${userId}`, { userId });
-    await bot.answerCallbackQuery(callbackQuery.id, { text: `Service ${word} successfully!` });
-    await showServiceDetail(chatId, bot, id, messageId);
-    return true;
-  }
-  if (action.startsWith("admin_srv_del_")) {
-    const id = action.replace("admin_srv_del_", "");
-    deleteService(id);
-    logAction("security", `Service ${id} deleted by Admin ${userId}`, { userId });
-    await bot.answerCallbackQuery(callbackQuery.id, { text: "Service deleted successfully!" });
-    await showServicesMenu(chatId, bot, messageId);
-    return true;
-  }
-  if (action.startsWith("admin_srv_price_")) {
-    const id = action.replace("admin_srv_price_", "");
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showPriceModifier(chatId, bot, id, messageId);
-    return true;
-  }
-  if (action.startsWith("admin_srv_adj_")) {
-    const parts = action.replace("admin_srv_adj_", "").split("_");
-    const id = parts[0];
-    const delta = parseFloat(parts[1]) || 0;
-    const s = getServiceById(id);
-    if (s) {
-      const newPrice = Math.max(0, s.startingPrice + delta);
-      updateServicePrice(id, newPrice);
-      logAction("security", `Service ${id} price updated to $${newPrice} by Admin ${userId}`, { userId });
-      await bot.answerCallbackQuery(callbackQuery.id, { text: `Price set to $${newPrice}` });
-      await showServiceDetail(chatId, bot, id, messageId);
-    }
-    return true;
-  }
-  if (action === "admin_srv_add_prompt") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_ADD_SERVICE", {});
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const text =
-      `➕ <b>ADD NEW SERVICE</b>\n\n` +
-      `Please send service details in the following format:\n\n` +
-      `<code>Name | Category | Starting Price | Description</code>\n\n` +
-      `<i>Example:</i>\n<code>Custom CRM System | Business Automation | 1200 | Tailored CRM platform for client pipeline management</code>`;
-    const kb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_services" }]] };
-    await renderMessage(bot, chatId, messageId, text, kb);
-    return true;
-  }
-
-  // Products actions
-  if (action.startsWith("admin_prod_detail_")) {
-    const id = action.replace("admin_prod_detail_", "");
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showProductDetail(chatId, bot, id, messageId);
-    return true;
-  }
-  if (action.startsWith("admin_prod_toggle_")) {
-    const id = action.replace("admin_prod_toggle_", "");
-    const updated = toggleProductStatus(id);
-    const word = updated?.isActive ? "activated" : "paused";
-    logAction("security", `Product ${id} ${word} by Admin ${userId}`, { userId });
-    await bot.answerCallbackQuery(callbackQuery.id, { text: `Product ${word} successfully!` });
-    await showProductDetail(chatId, bot, id, messageId);
-    return true;
-  }
-  if (action.startsWith("admin_prod_del_")) {
-    const id = action.replace("admin_prod_del_", "");
-    deleteProduct(id);
-    logAction("security", `Product ${id} deleted by Admin ${userId}`, { userId });
-    await bot.answerCallbackQuery(callbackQuery.id, { text: "Product deleted successfully!" });
-    await showProductsMenu(chatId, bot, messageId);
-    return true;
-  }
-  if (action === "admin_prod_add_prompt") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_ADD_PRODUCT", {});
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const text =
-      `➕ <b>ADD NEW PRODUCT</b>\n\n` +
-      `Please send product details in the following format:\n\n` +
-      `<code>Name | Category | Pricing | Description</code>\n\n` +
-      `<i>Example:</i>\n<code>Ariiti Billing Engine | Business Automation | Starting from $400 | Automated invoicing and client accounting software</code>`;
-    const kb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_products" }]] };
-    await renderMessage(bot, chatId, messageId, text, kb);
-    return true;
-  }
-
-  // Portfolio actions
-  if (action.startsWith("admin_port_detail_")) {
-    const id = action.replace("admin_port_detail_", "");
-    await bot.answerCallbackQuery(callbackQuery.id);
-    await showPortfolioDetail(chatId, bot, id, messageId);
-    return true;
-  }
-  if (action.startsWith("admin_port_toggle_")) {
-    const id = action.replace("admin_port_toggle_", "");
-    const updated = togglePortfolioStatus(id);
-    const word = updated?.isActive ? "activated" : "paused";
-    logAction("security", `Portfolio project ${id} ${word} by Admin ${userId}`, { userId });
-    await bot.answerCallbackQuery(callbackQuery.id, { text: `Project ${word}!` });
-    await showPortfolioDetail(chatId, bot, id, messageId);
-    return true;
-  }
-  if (action.startsWith("admin_port_del_")) {
-    const id = action.replace("admin_port_del_", "");
-    deletePortfolioProject(id);
-    logAction("security", `Portfolio project ${id} deleted by Admin ${userId}`, { userId });
-    await bot.answerCallbackQuery(callbackQuery.id, { text: "Portfolio project deleted!" });
-    await showPortfolioMenu(chatId, bot, messageId);
-    return true;
-  }
-  if (action === "admin_port_add_prompt") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_ADD_PORTFOLIO", {});
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const text =
-      `➕ <b>ADD PORTFOLIO PROJECT</b>\n\n` +
-      `Please send project details in the following format:\n\n` +
-      `<code>Title | Category | Tech Stack | Description</code>\n\n` +
-      `<i>Example:</i>\n<code>Healthcare Patient Portal | Web & Cloud | React, Node.js, MongoDB | Secure clinic appointment and record system</code>`;
-    const kb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_portfolio" }]] };
-    await renderMessage(bot, chatId, messageId, text, kb);
-    return true;
-  }
-
-  // Welcome Messages actions
-  if (action === "admin_edit_welcome_en") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_EDIT_WELCOME", { targetLang: "english" });
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const kb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_welcome" }]] };
-    await renderMessage(bot, chatId, messageId, "🇺🇸 <b>Please type the new English Welcome Message in chat:</b>", kb);
-    return true;
-  }
-  if (action === "admin_edit_welcome_om") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_EDIT_WELCOME", { targetLang: "oromo" });
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const kb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_welcome" }]] };
-    await renderMessage(bot, chatId, messageId, "🇪🇹 <b>Please type the new Afaan Oromoo Welcome Message in chat:</b>", kb);
-    return true;
-  }
-  if (action === "admin_edit_welcome_am") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_EDIT_WELCOME", { targetLang: "amharic" });
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const kb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_welcome" }]] };
-    await renderMessage(bot, chatId, messageId, "🇪🇹 <b>Please type the new Amharic Welcome Message in chat:</b>", kb);
-    return true;
-  }
-
-  // Menu Visibility actions
-  if (action.startsWith("admin_toggle_menu_")) {
-    const section = action.replace("admin_toggle_menu_", "");
-    const newState = toggleMenuSection(section);
-    logAction("security", `Menu section '${section}' toggled to ${newState ? "Visible" : "Hidden"} by Admin ${userId}`, { userId });
-    await bot.answerCallbackQuery(callbackQuery.id, { text: `Section '${section}' is now ${newState ? "Visible" : "Hidden"}!` });
-    await showMenuVisibilityMenu(chatId, bot, messageId);
-    return true;
-  }
-
-  // Profile contacts actions
-  if (action === "admin_edit_phone") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_EDIT_PHONE", {});
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const cancelKb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_profile" }]] };
-    await renderMessage(bot, chatId, messageId, "📞 <b>Please type the new Business Phone Number:</b>", cancelKb);
-    return true;
-  }
-  if (action === "admin_edit_email") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_EDIT_EMAIL", {});
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const cancelKb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_profile" }]] };
-    await renderMessage(bot, chatId, messageId, "✉️ <b>Please type the new Business Email address:</b>", cancelKb);
-    return true;
-  }
-  if (action === "admin_edit_telegram") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_EDIT_TELEGRAM", {});
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const cancelKb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_profile" }]] };
-    await renderMessage(bot, chatId, messageId, "📱 <b>Please type the new Telegram contact handle:</b>", cancelKb);
-    return true;
-  }
-  if (action === "admin_edit_location") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_EDIT_LOCATION", {});
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const cancelKb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_profile" }]] };
-    await renderMessage(bot, chatId, messageId, "📍 <b>Please type the new Headquarters Location:</b>", cancelKb);
-    return true;
-  }
-  if (action === "admin_edit_hours") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_EDIT_HOURS", {});
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const cancelKb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_profile" }]] };
-    await renderMessage(bot, chatId, messageId, "⏰ <b>Please type the new Operating Hours:</b>", cancelKb);
-    return true;
-  }
-  if (action === "admin_edit_about") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_EDIT_ABOUT", {});
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const cancelKb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_profile" }]] };
-    await renderMessage(bot, chatId, messageId, "📝 <b>Please type the new About Bio for Ariiti Tech:</b>", cancelKb);
-    return true;
-  }
-  if (action === "admin_add_social_prompt") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_ADD_SOCIAL", {});
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const cancelKb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_profile" }]] };
-    await renderMessage(bot, chatId, messageId, "🔗 <b>Please send social link in format:</b> <code>Name | URL</code> (e.g. <code>LinkedIn | https://linkedin.com/...</code>)", cancelKb);
-    return true;
-  }
-  if (action === "admin_add_channel_prompt") {
-    const { setUserState } = require("../services/memoryService");
-    setUserState(userId, "STATE_ADMIN_ADD_CHANNEL", {});
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const cancelKb = { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "admin_nav_profile" }]] };
-    await renderMessage(bot, chatId, messageId, "📢 <b>Please send channel link in format:</b> <code>Channel Name | Telegram URL</code> (e.g. <code>Ariiti News | https://t.me/AriitiNews</code>)", cancelKb);
-    return true;
-  }
-
-  // Operating Mode
-  if (action.startsWith("admin_set_mode_")) {
-    const newMode = action.replace("admin_set_mode_", "");
-    changeMode(newMode);
-    logAction("security", `Operating mode changed to ${newMode} by Admin ${userId}`, { userId });
-    await bot.answerCallbackQuery(callbackQuery.id, { text: `Mode updated to ${newMode}!`, show_alert: true });
-    await showModeSelector(chatId, bot, messageId);
-    return true;
-  }
-
-  // Clear Logs
-  if (action === "admin_clear_logs_confirm") {
-    await bot.answerCallbackQuery(callbackQuery.id);
-    const text =
-      `<b>⚠️ CONFIRM CLEARING LOGS</b>\n\n` +
-      `Are you sure you want to permanently clear all stored action and security logs?`;
-    const kb = {
-      inline_keyboard: [
-        [
-          { text: "🗑 Yes, Clear All Logs", callback_data: "admin_clear_logs_execute" },
-          { text: "❌ Cancel", callback_data: "admin_nav_logs" },
-        ],
-      ],
-    };
-    await renderMessage(bot, chatId, messageId, text, kb);
-    return true;
-  }
-  if (action === "admin_clear_logs_execute") {
-    clearLogs();
-    logAction({ category: "security", message: `Logs cleared via Telegram Admin UI by Admin ${userId}`, userId });
-    await bot.answerCallbackQuery(callbackQuery.id, { text: "✅ Logs cleared successfully!", show_alert: true });
-    await showLogsMenu(chatId, bot, messageId);
-    return true;
-  }
-
-  return false;
+function showStaffMember(ctx, id) {
+  if (isPrimaryAdmin(id)) return showStaff(ctx, "The primary administrator account cannot be changed.");
+  const role = getUserRole(id);
+  const rows = STAFF_ROLES.filter((option) => option !== role).map((option) => [
+    button(`Make ${ROLE_LABELS[option]}`, `admin_staff_role_${option}_${id}`),
+  ]);
+  if (role !== ROLE_CUSTOMER) rows.push([button("Remove Access", `admin_staff_del_${id}`)]);
+  rows.push([button("Back", "admin_nav_admins"), panelButton()]);
+  const current = role === ROLE_CUSTOMER ? "No access" : ROLE_LABELS[role];
+  return show(ctx, `${heading(personLabel(id))}\n<code>${id}</code>\n\nCurrent access: ${current}\n\nSelect the access this person should have.`, rows);
 }
 
-async function renderMessage(bot, chatId, messageId, text, keyboard) {
+async function changeStaffRole(ctx, role, id) {
   try {
-    if (messageId) {
-      await bot.editMessageText(text, {
-        chat_id: chatId,
-        message_id: messageId,
-        parse_mode: "HTML",
-        reply_markup: keyboard,
-      });
-    } else {
-      await bot.sendMessage(chatId, text, {
-        parse_mode: "HTML",
-        reply_markup: keyboard,
-      });
-    }
+    setStaffRole(id, role, ctx.userId);
   } catch (err) {
-    if (err.message && err.message.includes("message is not modified")) {
-      return;
-    }
-    try {
-      await bot.sendMessage(chatId, text, {
-        parse_mode: "HTML",
-        reply_markup: keyboard,
-      });
-    } catch (e2) {
-      logger.error(`Failed to send admin message: ${e2.message}`);
+    return showStaff(ctx, err.message);
+  }
+  clearUserState(id);
+  logAdminAction(ctx.userId, `Set the role of user ${id} to ${role}`);
+  applyCommandsForUser(ctx.bot, id);
+  return showStaff(ctx, `${personLabel(id)} is now: ${ROLE_LABELS[role]}.`);
+}
+
+function confirmStaffRemoval(ctx, id) {
+  return show(ctx, `${heading("Remove admin access?")}\n\n${escapeHTML(personLabel(id))}\n<code>${id}</code>`, [
+    [button("Remove Access", `admin_staff_delok_${id}`), button("Keep", `admin_staff_view_${id}`)],
+  ]);
+}
+
+async function removeStaffMember(ctx, id) {
+  try {
+    removeStaff(id, ctx.userId);
+  } catch (err) {
+    return showStaff(ctx, err.message);
+  }
+  clearUserState(id);
+  logAdminAction(ctx.userId, `Removed the admin access of user ${id}`);
+  applyCommandsForUser(ctx.bot, id);
+  return showStaff(ctx, `The access of ${personLabel(id)} was removed.`);
+}
+
+// ----------------------------------------------------
+// Messages to all users
+// ----------------------------------------------------
+const recipientCount = () => {
+  const count = getRecipients().length;
+  return `${count} ${count === 1 ? "user" : "users"}`;
+};
+
+function showBroadcastPreview(ctx) {
+  const { data } = getUserState(ctx.userId);
+  if (!data.text) return input.startBroadcast(ctx);
+  return show(ctx, `${heading("Preview")}\n\n${richText(data.text)}\n\n<b>Recipients: ${recipientCount()}</b>\nSend another message to replace the text.`, [
+    [button("Send Now", "admin_bc_send"), button("Cancel", "admin_cancel")],
+  ]);
+}
+
+/** Sending can take minutes, so it runs in the background and reports when done. */
+async function runBroadcast(ctx, html, keyboard, description) {
+  if (isBroadcastRunning()) {
+    return show(ctx, "Another message is still being sent. Please wait until it has finished.", [[panelButton()]]);
+  }
+  logAdminAction(ctx.userId, `Started sending ${description} to ${recipientCount()}`);
+  broadcast(ctx.bot, html, keyboard)
+    .then(({ sent, failed }) =>
+      sendScreen(ctx.bot, ctx.chatId, `${heading("Sending finished")}\n\nDelivered: ${sent}\nNot delivered: ${failed}`, { inline_keyboard: [[panelButton()]] })
+    )
+    .catch((err) => logger.error(`Broadcast failed: ${err.message}`));
+  return show(ctx, `Sending to ${recipientCount()}. You will receive a report when it is finished.`, [[panelButton()]]);
+}
+
+function sendBroadcast(ctx) {
+  const { state, data } = getUserState(ctx.userId);
+  if (state !== STATE_ADMIN_BROADCAST || !data.text) return showAdminPanel(ctx);
+  clearUserState(ctx.userId);
+  return runBroadcast(ctx, richText(data.text), { inline_keyboard: [[button("Main Menu", "main_menu")]] }, "a message");
+}
+
+function confirmAnnouncementSend(ctx, id) {
+  const item = CONTENT_TYPES.ann.find(id);
+  if (!item || !item.isActive) return showContentDetail(ctx, "ann", id);
+  return show(ctx, `${heading("Send this announcement to all users?")}\n\n${formatAnnouncement(item, "english")}\n\n<b>Recipients: ${recipientCount()}</b>`, [
+    [button("Send Now", `admin_ann_sendok_${id}`), button("Cancel", `admin_ann_detail_${id}`)],
+  ]);
+}
+
+function sendAnnouncement(ctx, id) {
+  const item = CONTENT_TYPES.ann.find(id);
+  if (!item || !item.isActive) return showContentDetail(ctx, "ann", id);
+  const rows = [[button("Announcements", "view_announcements"), button("Main Menu", "main_menu")]];
+  if (item.link) rows.unshift([{ text: "Learn More", url: item.link }]);
+  return runBroadcast(ctx, formatAnnouncement(item, "english"), { inline_keyboard: rows }, `the announcement "${item.title}"`);
+}
+
+// ----------------------------------------------------
+// Activity log
+// ----------------------------------------------------
+function describeLog(entry) {
+  const who = entry.userName || entry.userId || "system";
+  const what = entry.text || entry.message || entry.reason || entry.event || "";
+  return `${escapeHTML(formatDate(entry.timestamp))} - ${escapeHTML(entry.category)}\n${escapeHTML(who)}: ${escapeHTML(clip(what, 120))}`;
+}
+
+function showLogs(ctx, notice = "") {
+  const entries = getRecentLogs(12).map(describeLog);
+  return show(ctx, `${noticeLine(notice)}${heading("Activity Log")}\n\n${entries.join("\n\n") || "There are no entries yet."}`, [
+    [button("Refresh", "admin_nav_logs"), button("Clear Log", "admin_clear_logs_confirm")],
+    [panelButton()],
+  ]);
+}
+
+function confirmClearLogs(ctx) {
+  return show(ctx, `${heading("Clear the activity log?")}\n\nAll stored entries will be deleted. This cannot be undone.`, [
+    [button("Clear Log", "admin_clear_logs_execute"), button("Keep", "admin_nav_logs")],
+  ]);
+}
+
+function executeClearLogs(ctx) {
+  clearLogs();
+  logAdminAction(ctx.userId, "Cleared the activity log");
+  return showLogs(ctx, "The activity log was cleared.");
+}
+
+// ----------------------------------------------------
+// Buttons
+// ----------------------------------------------------
+const contentPermission = ([, kind]) => CONTENT_TYPES[kind].permission;
+const KIND = "(srv|prod|port|team|ann)";
+const LIST = "(social|channel)";
+
+/**
+ * [pattern, permission, action, keepsForm]. The permission is a name or a
+ * function of the match. keepsForm marks buttons that belong to an open form;
+ * every other button closes the form.
+ */
+const ROUTES = [
+  [/^admin_nav_main$/, "view_dashboard", showAdminPanel],
+  [/^admin_cancel$/, "view_dashboard", showAdminPanel],
+  ...Object.entries(CONTENT_TYPES).map(([kind, type]) => [
+    new RegExp(`^admin_nav_${type.nav}$`), type.permission, (ctx) => showContentList(ctx, kind),
+  ]),
+  [new RegExp(`^admin_page_${KIND}_(\\d+)$`), contentPermission, (ctx, m) => showContentList(ctx, m[1], Number(m[2]))],
+  [new RegExp(`^admin_${KIND}_add_prompt$`), contentPermission, (ctx, m) => input.startNewItem(ctx, m[1])],
+  [new RegExp(`^admin_${KIND}_detail_(.+)$`), contentPermission, (ctx, m) => showContentDetail(ctx, m[1], m[2])],
+  [new RegExp(`^admin_${KIND}_edit_(.+)$`), contentPermission, (ctx, m) => showFieldPicker(ctx, m[1], m[2])],
+  [new RegExp(`^admin_${KIND}_field_(\\d+)_(.+)$`), contentPermission,
+    (ctx, m) => input.startFieldEdit(ctx, m[1], m[3], CONTENT_TYPES[m[1]].fields[m[2]]?.key)],
+  [new RegExp(`^admin_${KIND}_toggle_(.+)$`), contentPermission, (ctx, m) => toggleContent(ctx, m[1], m[2])],
+  [new RegExp(`^admin_${KIND}_del_(.+)$`), contentPermission, (ctx, m) => confirmDelete(ctx, m[1], m[2])],
+  [new RegExp(`^admin_${KIND}_delok_(.+)$`), contentPermission, (ctx, m) => deleteContent(ctx, m[1], m[2])],
+  // On messages from earlier versions, where the price had its own button.
+  [/^admin_srv_price_(.+)$/, "manage_content", (ctx, m) => input.startFieldEdit(ctx, "srv", m[1], "startingPrice")],
+  [/^admin_ann_send_(.+)$/, "broadcast", (ctx, m) => confirmAnnouncementSend(ctx, m[1])],
+  [/^admin_ann_sendok_(.+)$/, "broadcast", (ctx, m) => sendAnnouncement(ctx, m[1])],
+
+  [/^admin_choice_(\d+)$/, "view_dashboard", (ctx, m) => input.handleFieldButton(ctx, Number(m[1])), true],
+  [/^admin_skip$/, "view_dashboard", (ctx) => input.handleFieldButton(ctx), true],
+
+  [/^admin_nav_leads$/, "manage_inquiries", (ctx) => inbox.showInbox(ctx, "lead")],
+  [/^admin_nav_inquiries$/, "manage_inquiries", (ctx) => inbox.showInbox(ctx, "inq")],
+  [/^admin_page_(lead|inq)_(\d+)$/, "manage_inquiries", (ctx, m) => inbox.showInbox(ctx, m[1], Number(m[2]))],
+  [/^admin_(lead|inq)_detail_(.+)$/, "manage_inquiries", (ctx, m) => inbox.showInboxDetail(ctx, m[1], m[2])],
+  [/^admin_(lead|inq)_status_([a-z]+)_(.+)$/, "manage_inquiries", (ctx, m) => inbox.setInboxStatus(ctx, m[1], m[2], m[3])],
+  [/^admin_(lead|inq)_reply_(.+)$/, "manage_inquiries", (ctx, m) => inbox.startReply(ctx, m[1], m[2])],
+  [/^admin_reply_send$/, "manage_inquiries", (ctx) => inbox.sendReply(ctx), true],
+
+  [/^admin_nav_profile$/, "manage_company", (ctx) => showProfile(ctx)],
+  [/^admin_nav_links$/, "manage_company", (ctx) => showLinks(ctx)],
+  [new RegExp(`^admin_add_${LIST}_prompt$`), "manage_company", (ctx, m) => input.startLinkAdd(ctx, m[1])],
+  [new RegExp(`^admin_link_del_${LIST}_(\\d+)$`), "manage_company", (ctx, m) => confirmLinkRemoval(ctx, m[1], Number(m[2]))],
+  [new RegExp(`^admin_link_delok_${LIST}_(\\d+)$`), "manage_company", (ctx, m) => removeLink(ctx, m[1], Number(m[2]))],
+  [/^admin_nav_welcome$/, "manage_content", (ctx) => showWelcome(ctx)],
+  [/^admin_edit_welcome_(en|om|am)$/, "manage_content", (ctx, m) => input.startWelcomeEdit(ctx, m[1])],
+  [/^admin_edit_hours$/, "manage_company", (ctx) => input.startProfileEdit(ctx, "operatingHours")],
+  [/^admin_edit_([A-Za-z]+)$/, "manage_company", (ctx, m) => input.startProfileEdit(ctx, m[1])],
+
+  [/^admin_nav_menu$/, "manage_settings", showMenuSections],
+  [/^admin_toggle_menu_(.+)$/, "manage_settings", (ctx, m) => toggleSection(ctx, m[1])],
+  [/^admin_nav_mode$/, "manage_settings", showSettings],
+  [/^admin_set_mode_(.+)$/, "manage_settings", (ctx, m) => setMode(ctx, m[1])],
+  [/^admin_toggle_feed$/, "manage_settings", toggleFeed],
+
+  [/^admin_nav_admins$/, "manage_admins", (ctx) => showStaff(ctx)],
+  [/^admin_staff_add$/, "manage_admins", (ctx) => input.startStaffAdd(ctx)],
+  [/^admin_staff_view_(\d+)$/, "manage_admins", (ctx, m) => showStaffMember(ctx, Number(m[1]))],
+  [/^admin_staff_role_([a-z]+)_(\d+)$/, "manage_admins", (ctx, m) => changeStaffRole(ctx, m[1], Number(m[2]))],
+  [/^admin_staff_del_(\d+)$/, "manage_admins", (ctx, m) => confirmStaffRemoval(ctx, Number(m[1]))],
+  [/^admin_staff_delok_(\d+)$/, "manage_admins", (ctx, m) => removeStaffMember(ctx, Number(m[1]))],
+
+  [/^admin_nav_broadcast$/, "broadcast", (ctx) => input.startBroadcast(ctx)],
+  [/^admin_bc_send$/, "broadcast", sendBroadcast, true],
+
+  [/^admin_nav_logs$/, "view_logs", (ctx) => showLogs(ctx)],
+  [/^admin_clear_logs_confirm$/, "view_logs", confirmClearLogs],
+  [/^admin_clear_logs_execute$/, "view_logs", executeClearLogs],
+  [/^admin_restart_ok$/, "manage_settings", (ctx) => require("./adminCommandHandler").restartBot(ctx)],
+];
+
+async function handleAdminCallback(action, callbackQuery, bot) {
+  const userId = callbackQuery.from.id;
+  const msg = callbackQuery.message;
+  const answer = (options) =>
+    bot.answerCallbackQuery(callbackQuery.id, options).catch((err) => logger.debug(`Could not answer callback query: ${err.message}`));
+
+  if (!isStaff(userId)) {
+    logger.warn(`User ${userId} without a role pressed ${action}.`);
+    await answer({ text: "Access Denied. This section is for authorized staff.", show_alert: true });
+    return true;
+  }
+  if (msg.chat.type && msg.chat.type !== "private") {
+    const lang = normalizeLang(getUserLanguage(userId));
+    await answer({ text: ui("form.private_only", lang), show_alert: true });
+    return true;
+  }
+
+  let route;
+  let match;
+  for (const candidate of ROUTES) {
+    match = action.match(candidate[0]);
+    if (match) {
+      route = candidate;
+      break;
     }
   }
+  const ctx = { bot, chatId: msg.chat.id, messageId: msg.message_id, userId };
+  if (!route) {
+    await answer({ text: "This button is no longer in use." });
+    await showAdminPanel(ctx);
+    return true;
+  }
+
+  const [, required, run, keepsForm] = route;
+  const permission = typeof required === "function" ? required(match) : required;
+  if (!hasPermission(userId, permission)) {
+    await answer({ text: "Access Denied. Your role does not include this section.", show_alert: true });
+    return true;
+  }
+  if (!keepsForm) clearUserState(userId);
+  await answer();
+  await run(ctx, match);
+  return true;
 }
 
 module.exports = {
-  showAdminPanel,
-  showServicesMenu,
-  showServiceDetail,
-  showProductsMenu,
-  showProductDetail,
-  showPortfolioMenu,
-  showPortfolioDetail,
-  showWelcomeMenu,
-  showMenuVisibilityMenu,
-  showProfileMenu,
-  showLeadsMenu,
-  showModeSelector,
-  showAdminsMenu,
-  showLogsMenu,
+  ROUTES,
   handleAdminCallback,
+  showAdminPanel,
+  showContentList,
+  showContentDetail,
+  showProfile,
+  showLinks,
+  showWelcome,
+  showStaffMember,
+  showBroadcastPreview,
 };

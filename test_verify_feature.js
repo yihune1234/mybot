@@ -1,6 +1,7 @@
+require("./test_support");
 const assert = require("assert");
 const { verifyMediaBuffer, scanBinaryC2PA, scanSynthID, extractMetadataDetails } = require("./src/services/verifyService");
-const { getMainMenuKeyboard } = require("./src/utils/uiComponents");
+const { getSupportKeyboard } = require("./src/utils/uiComponents");
 const { STATE_VERIFY_MEDIA } = require("./src/utils/constants");
 const en = require("./src/i18n/en.json");
 const om = require("./src/i18n/om.json");
@@ -14,9 +15,9 @@ console.log("✓ i18n verify keys present: PASS");
 
 // 2. Check UI & Constants
 assert.strictEqual(STATE_VERIFY_MEDIA, "STATE_VERIFY_MEDIA", "STATE_VERIFY_MEDIA must be defined");
-const kbEn = getMainMenuKeyboard("english");
+const kbEn = getSupportKeyboard("english");
 const kbStr = JSON.stringify(kbEn);
-assert.ok(kbStr.includes("verify_media_prompt"), "Main menu must contain verify_media_prompt");
+assert.ok(kbStr.includes("verify_media_prompt"), "Customer Support must contain verify_media_prompt");
 console.log("✓ Menu & Constants: PASS");
 
 (async () => {
@@ -29,6 +30,7 @@ console.log("✓ Menu & Constants: PASS");
   assert.strictEqual(c2paRes.data.c2pa.hasC2PA, true);
   assert.strictEqual(c2paRes.data.verdict, "C2PA_VERIFIED_AI");
   assert.ok(c2paRes.report.includes("Adobe Firefly"), "Report must include Adobe Firefly");
+  assert.ok(!/certified|verified ai/i.test(c2paRes.report), "Report must not claim a verification that was not done");
   console.log("✓ C2PA Content Credentials Detection: PASS");
 
   // 4. Test Google SynthID detection
@@ -61,6 +63,10 @@ console.log("✓ Menu & Constants: PASS");
   assert.ok(plainRes.report.includes("Disclaimer:"), "Report must include standard disclaimer");
   console.log("✓ Inconclusive & Disclaimer Fallback: PASS");
 
+  // Values read from a file must not break the message
+  const hostile = await verifyMediaBuffer(plainRaw, { fileName: "<b>&.jpg", isDocument: true });
+  assert.ok(hostile.report.includes("&lt;b&gt;&amp;.jpg"), "File names must be escaped");
+
   // 7. Test Oversized File
   const hugeBuf = Buffer.alloc(21 * 1024 * 1024);
   const overRes = await verifyMediaBuffer(hugeBuf, { fileName: "huge.jpg" });
@@ -73,6 +79,36 @@ console.log("✓ Menu & Constants: PASS");
   assert.ok(omReport.report.includes("MIIDIYAA AI'N UUMAME"), "Oromo report must contain localized title");
   assert.ok(omReport.report.includes("Hubachiisa Seeraa:"), "Oromo report must contain localized disclaimer");
   console.log("✓ Afaan Oromoo Localization: PASS");
+
+  // 9. The customer flow: open the tool, send a file, receive the report
+  const { createFakeBot, actionsOf } = require("./test_support");
+  const { handleMessage } = require("./src/handlers/messageHandler");
+  const { handleCallback } = require("./src/handlers/callbackHandler");
+  const { setUserLanguage } = require("./src/services/userService");
+  const { getUserState } = require("./src/services/memoryService");
+  const files = require("http").createServer((req, res) => (req.url === "/ok" ? res.end(synthIdRaw) : res.writeHead(404).end()));
+  await new Promise((resolve) => files.listen(0, "127.0.0.1", resolve));
+  const bot = createFakeBot();
+  bot.getFileLink = async (id) => `http://127.0.0.1:${files.address().port}/${id}`;
+  bot.deleteMessage = async () => true;
+  const from = { id: 401, first_name: "Sara", language_code: "en" };
+  const chat = { id: 401, type: "private" };
+  const send = async (extra) => {
+    bot.sent.length = 0;
+    await handleMessage({ from, chat, ...extra }, bot);
+    return bot.sent.filter((m) => m.chatId === 401).at(-1);
+  };
+  setUserLanguage(401, "english");
+  await handleCallback({ id: "1", data: "verify_media_prompt", from, message: { message_id: 1, chat } }, bot);
+  assert.ok((await send({ text: "hello" })).text.includes("send the image or file"));
+  assert.ok((await send({ document: { file_id: "ok", file_name: "a.png", file_size: 30 * 1024 * 1024 } })).text.includes("too large"));
+  const failed = await send({ document: { file_id: "missing", file_name: "a.png" } });
+  assert.ok(failed.text.includes("could not be checked") && actionsOf(failed).includes("main_menu"));
+  const done = await send({ document: { file_id: "ok", file_name: "a.png" } });
+  assert.ok(done.text.includes("Google Imagen 3") && actionsOf(done).includes("main_menu"));
+  assert.strictEqual(getUserState(401).state, null);
+  files.close();
+  console.log("✓ Customer Media Check Flow: PASS");
 
   console.log("\n==============================================");
   console.log("🎉 ALL MEDIA VERIFICATION TESTS PASSED!");

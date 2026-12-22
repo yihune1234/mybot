@@ -1,85 +1,208 @@
- {
+{
   "language": {
     "name": "Afaan Oromoo",
     "code": "om",
     "emoji": "🇪🇹"
   },
-  "welcome": {
-    "first_time": "Bagaa nagaan dhufte! Afaan kee filadhuu itti fufuuf.",
-    "select_language": "🌐 *Filannoo Afaanii*\n\nAfaan kee filadhu:",
-    "language_saved": "✅ Afaan Oromoo filatamee! 🇪🇹",
-    "hello": "Akkam jirtu! Har'a maal keessatti si gargaaruu danda'a?",
-    "hello_oromo": "Akkam jirtu! Har'a maal keessatti si gargaaruu danda'a?"
-  },
   "commands": {
-    "start": "Akkam jirtu 👋 Ani asistan AI fi poortfolioo dijitaalii Yihune B ti — inni developer software fi ijaarsa sirnaa dha.\n\nAni si gargaaruu danda'a:\n• Dandeettii fi tajaajila Yihune hubachuu\n• Qajeelfama teknikaa fi gorsa\n• Haala qilleensaa, kolfa, yaadachiisaa fi kan biraa\n\n/help fayyadami waan nan danda'u argachuuf!",
-    "help": "🤖 *Gargaarsa*\nFilannoo gadii irraa filadhu:",
-    "help_about": "Waa'ee",
-    "help_stats": "Itti Gaafii",
-    "help_joke": "Kolfa",
-    "help_forget": "Yaadannoo Qulqulleessi",
-    "forget_done": "🧹 Yaadannoo qulqulleffame! Haasa'aa duraa irraanfadheera.",
-    "forget_oromo": "🧹 Yaadannoo qulqulleffame! Haasa'aa duraa irraanfadheera.",
-    "stats_title": "📊 *Itti Gaafii kee*",
-    "stats_first_seen": "📅 Yeroo dura",
-    "stats_messages": "💬 Ergaa ergame",
-    "stats_language": "🌐 Afaan",
-    "stats_memory": "🧠 Yaadannoo",
-    "stats_no_data": "Amma sirr waa hin jiru. Jalqaba ergaa ergi!",
-    "ping_response": "Pong! 🏓",
-    "ping_time": "Yeroo deebii",
-    "echo_usage": "Fayyadama: /echo <ergaa>",
-    "remind_usage": "Fayyadama: /remind <yeroo> <ergaa>\nFakkeenya:\n/remind 10s aannan biti\n/remind 5min haadha bilbil",
-    "remind_invalid": "Yeroo sirrii miti. Fayyadami: 10s, 5min, 1h",
-    "remind_max": "Yaadachiisaan sa'aatii 24 ol hin ta'u.",
-    "remind_set": "✅ Yaadachiisaa qindaa'e! Sa'aatii {{time}} keessatti nan si yaadachiisa.",
-    "weather_usage": "Fayyadama: /weather <maqaa magaalaa>",
-    "weather_unavailable": "Dhiifama, tajaajilli qilleensaa amma hin jiru.",
-    "weather_ask_city": "Magaalaa kam haala qilleensaa isaa barbaadda? /weather <city> yaali!"
-  },
-  "language_command": {
-    "title": "🌐 *Sagalee Afaanii*\n\nAfaan ammaa: {{language}} {{emoji}}\n\nAfaan kee filadhu:",
-    "switched": "✅ Afaan {{language}} {{emoji}} ti jijjirame!\n\nAmmaa kaasee haasa'awwan hunduu afaan {{language}} ta'u.",
-    "button_en": "English 🇺🇸",
-    "button_om": "Afaan Oromoo 🇪🇹",
-    "current": "Afaan ammaa"
-  },
-  "admin": {
-    "not_admin": "⛔ Admin qofatu ajaja kana fayyadamuu danda'a.",
-    "reload_ok": "🔄 Replies fooyya'ee fi classifier baruumsa godhame!",
-    "reload_fail": "❌ Qindaa'iinsa fooyyessuu hin dandeenye",
-    "broadcast_sending": "📤 Fayyadamtoota {{count}} tti ergaa...",
-    "broadcast_done": "✅ Broadcast xumurame!\n✓ Ergame: {{sent}}\n✗ Dadhabe: {{failed}}",
-    "broadcast_usage": "Fayyadama: /broadcast <ergaa>",
-    "getuser_not_found": "Fayyadamaan hin argamne.",
-    "statsall_title": "📊 *Itti Gaafii Guutuu*",
-    "statsall_users": "👥 Fayyadamtoota",
-    "statsall_messages": "💬 Ergaa",
-    "statsall_top": "🏆 *5 firooma:*"
-  },
-  "time": {
-    "current": "🕐 Sa'aatii ammaa {{time}} dha."
-  },
-  "help_response": "Ani hasaasa, kolfa, haala qilleensaa, fi yaadachiisaa nan danda'a! /help naaf himi.",
-  "joke": {
-    "no_jokes": "Waan kolfaa amma hin beeku!",
-    "no_jokes_oromo": "Waan kolfaa amma hin beeku!",
-    "next": "Kan itti aanu →",
-    "prev": "← Kan duraa",
-    "next_oromo": "Kan itti aanu →",
-    "prev_oromo": "← Kan duraa",
-    "no_more": "Kolfaan baay'e miti."
-  },
-  "errors": {
-    "generic": "Dhiifama, wanti tokko dogoggora. Irra deebi'ii yaali.",
-    "weather_fetch": "Dhiifama, haala qilleensaa magaalattii argachuu hin dandeenye."
+    "ping_response": "Tajaajilli hojii irra jira.",
+    "ping_time": "Yeroo deebii"
   },
   "verify": {
-    "usage": "🔍 *Mirkaneessa Miidiyaa AI (C2PA & SynthID)*\n\nSuuraa ykn faayila tokko ergaa, ykn suuraa duraan ergame irratti `/verify` jedhaa deebisaa. Mallattoolee C2PA, SynthID fi madda isaa qoranna.",
-    "analyzing": "⏳ *Madda miidiyaa qorachaa jira...*\nMallattoolee dijitaalaa C2PA, SynthID fi metadata sakatta'aa jira...",
-    "multiple_files": "⚠️ *Mirkaneessa sirriif maaloo faayila tokko qofa yeroo tokkotti ergaa.*",
-    "oversized": "❌ *Hangi faayilii baay'ee guddaadha.* Hangi heyyamame 20 MB qofa.",
-    "download_failed": "❌ Faayila Telegram irraa buusuu hin dandeenye. Maaloo deebisaa yaalaa.",
-    "button": "🔍 Miidiyaa Mirkaneessi (C2PA)"
+    "usage": "<b>Qorannoo Madda Suuraa</b>\n\nSuuraa ykn faayila tokko ergaa. Odeeffannoo akkaataa itti hojjetame agarsiisu ni barbaanna: C2PA Content Credentials, mallattoo meeshaa AI fi ragaa kaameraa.\n\nTelegram suuraa idilee irraa odeeffannoo kana ni haqa. Bu'aa gaarii argachuuf suuraa akka faayilaatti (File) ergaa."
+  },
+  "ui": {
+    "nav": {
+      "home": "Fuula Jalqabaa",
+      "about": "Waa'ee Keenya",
+      "services": "Tajaajila Keenya",
+      "projects": "Pirojektoota Keenya",
+      "team": "Garee Keenya",
+      "contact": "Nu Quunnamaa",
+      "support": "Deeggarsa Maamilaa",
+      "announcements": "Beeksisa",
+      "products": "Oomishaalee Dijitaalaa",
+      "main_menu": "Gara Fuula Jalqabaa",
+      "back": "Duubatti",
+      "cancel": "Haqi",
+      "submit": "Ergi",
+      "start_over": "Irra Deebi'ii Jalqabi",
+      "request_service": "Tajaajila Gaafadhaa",
+      "channels": "Chaanaloota Ofiisalaa",
+      "verify_media": "Madda Suuraa Qoradhaa",
+      "previous": "Kan Duraa",
+      "next": "Itti Aanu",
+      "help": "Gargaarsa"
+    },
+    "language": {
+      "prompt": "Maaloo afaan filattan filadhaa.",
+      "intro": "Karaa quunnamtii dijitaalaa ofiisalaa Ariiti Tech."
+    },
+    "about": {
+      "title": "Waa'ee {{company}}",
+      "background": "Seenduubee Dhaabbataa",
+      "vision": "Mul'ata",
+      "mission": "Ergama",
+      "values": "Duudhaalee",
+      "leadership": "Hoggansa",
+      "leadership_note": "Co-CEOn lamaan aangoo hoggansaa walqixa qabu; kallattii tarsiimoo, bulchiinsa fi murtoowwan dhaabbataa waliin hogganu."
+    },
+    "services": {
+      "title": "Tajaajila Keenya",
+      "intro": "Ariiti Tech daldaloonni teeknooloojiidhaan hojii isaanii akka fooyyessan gargaara. Tajaajila keessa jiru ilaaluuf ramaddii filadhaa.",
+      "category_intro": "Bal'ina isaa ilaaluuf tajaajila filadhaa.",
+      "empty": "Yeroo ammaa tajaajilli tarreeffame hin jiru. Maaloo fedhii keessan mari'achuuf garee keenya quunnamaa.",
+      "not_found": "Tajaajilli kun amma hin jiru.",
+      "all": "Tajaajiloota Hunda",
+      "request_this": "Tajaajila Kana Gaafadhaa"
+    },
+    "category": {
+      "software": "Misooma Sooftiweerii",
+      "ecommerce": "Furmaata E-commerce",
+      "automation": "Otomeeshinii Daldalaa",
+      "innovation": "Kalaqa Dijitaalaa"
+    },
+    "label": {
+      "features": "Kan Keessatti Argamu",
+      "price": "Gatii ka'umsaa",
+      "pricing": "Gatii",
+      "price_on_request": "Yeroo gaafatamu kennama",
+      "timeline": "Yeroo tilmaamame",
+      "days": "Guyyoota {{count}}",
+      "technology": "Teeknooloojii"
+    },
+    "products": {
+      "title": "Oomishaalee Dijitaalaa",
+      "intro": "Bal'ina isaa ilaaluuf oomisha filadhaa.",
+      "empty": "Yeroo ammaa oomishni qophaa'e tarreeffame hin jiru. Gareen keenya furmaata daldala keessaniif ta'u isin waliin mari'achuu danda'a.",
+      "not_found": "Oomishni kun amma hin jiru.",
+      "all": "Oomishaalee Hunda",
+      "order": "Oomisha Kana Gaafadhaa",
+      "view": "Oomisha Ilaalaa"
+    },
+    "projects": {
+      "title": "Pirojektoota Keenya",
+      "intro": "Bal'ina isaa ilaaluuf pirojektii filadhaa.",
+      "empty": "Yeroo ammaa pirojektiin maxxanfame hin jiru. Waa'ee hojii keenyaa baruuf garee keenya quunnamaa.",
+      "not_found": "Pirojektiin kun amma hin jiru.",
+      "all": "Pirojektoota Hunda",
+      "visit": "Pirojektii Daawwadhaa",
+      "source": "GitHub Irratti Ilaalaa"
+    },
+    "team": {
+      "title": "Garee Keenya",
+      "members": "Miseensota Garee"
+    },
+    "contact": {
+      "title": "Nu Quunnamaa",
+      "intro": "Garee Ariiti Tech karaalee armaan gadiitiin quunnamuu dandeessu.",
+      "phone": "Bilbila",
+      "email": "Imeelii",
+      "telegram": "Telegram",
+      "channel": "Chaanaalii ofiisalaa",
+      "website": "Marsariitii",
+      "location": "Bakka",
+      "hours": "Sa'aatii hojii",
+      "message": "Telegram irratti Barreessaa"
+    },
+    "channels": {
+      "title": "Chaanaloota Ofiisalaa",
+      "intro": "Odeeffannoo fi beeksisa dhaabbataaf Ariiti Tech hordofaa."
+    },
+    "ann": {
+      "title": "Beeksisa",
+      "intro": "Odeeffannoo fi carraawwan ofiisalaa Ariiti Tech. Dubbisuuf beeksisa filadhaa.",
+      "empty": "Yeroo ammaa beeksisni hin jiru. Odeeffannoo fi carraawwan haaraan asittii fi chaanaalii ofiisalaa keenya irratti ni maxxanfamu.",
+      "not_found": "Beeksisni kun amma hin jiru.",
+      "type_update": "Odeeffannoo",
+      "type_opportunity": "Carraa",
+      "all": "Beeksisa Hunda",
+      "open_link": "Dabalataan Baraa"
+    },
+    "support": {
+      "title": "Deeggarsa Maamilaa",
+      "intro": "Maaliin isin gargaarra? Ergaan keessan kallattiin garee keenya bira ga'a, deebiis asuma irratti isinii kennina.",
+      "ask": "Gaaffii Gaafadhaa",
+      "feedback": "Yaada Kennaa",
+      "question_prompt": "Maaloo gaaffii keessan ergaa tokkoon barreessaa.",
+      "feedback_prompt": "Maaloo yaada keessan ergaa tokkoon barreessaa. Yaada fooyya'iinsaa fi komiinis ni simatama.",
+      "review_question": "Maaloo osoo hin ergin dura gaaffii keessan irra deebi'aa ilaalaa.",
+      "review_feedback": "Maaloo osoo hin ergin dura yaada keessan irra deebi'aa ilaalaa.",
+      "sent_question": "<b>Gaaffiin keessan nu ga'eera.</b>\n\nLakkoofsa wabii: <code>{{reference}}</code>\n\nGareen keenya asuma irratti deebii isinii kenna.",
+      "sent_feedback": "<b>Yaada keessaniif galatoomaa.</b>\n\nLakkoofsa wabii: <code>{{reference}}</code>\n\nGaree keenya bira ga'eera.",
+      "reply_header": "Deebii Ariiti Tech irraa",
+      "reply_reference": "Lakkoofsa wabii",
+      "reply_original": "Ergaa keessan",
+      "problem": "Rakkoo isin mudateef dhiifama gaafanna. Maaloo rakkicha garee keenyaaf ibsaa; asuma irratti deebii isinii kennina."
+    },
+    "quote": {
+      "step": "Gaaffii Tajaajilaa - Tarkaanfii {{step}}/4",
+      "q1": "Tajaajila kam barbaaddu? Ramaddii filadhaa ykn jecha keessaniin barreessaa.",
+      "selected": "Tajaajila filatame",
+      "q2": "Maaloo maal galmaan ga'uu akka barbaaddanii fi amaloota ijoo isin barbaachisan ibsaa.",
+      "q3": "Yeroo ykn baajanni isin eegdan hammam?",
+      "q3_skip": "Hanga ammaatti hin murteessine",
+      "q4": "Gareen keenya akkamitti isin quunnamu? Lakkoofsa bilbilaa, teessoo imeelii ykn maqaa fayyadamaa Telegram ergaa.",
+      "use_telegram": "Asuma irratti na quunnamaa",
+      "this_chat": "Haasaa Telegram kana",
+      "review": "Maaloo osoo hin ergin dura gaaffii keessan irra deebi'aa ilaalaa.",
+      "f_service": "Tajaajila",
+      "f_description": "Fedhii",
+      "f_budget": "Yeroo ykn baajata",
+      "f_contact": "Quunnamtii",
+      "sent": "<b>Gaaffiin tajaajila keessanii nu ga'eera.</b>\n\nLakkoofsa wabii: <code>{{reference}}</code>\n\nAriiti Tech filachuu keessaniif galatoomaa. Gareen keenya gaaffii keessan ilaalee isin quunnama."
+    },
+    "form": {
+      "cancelled": "Unki haqameera. Wanti ergame hin jiru.",
+      "nothing_to_cancel": "Wanti haqamu hin jiru.",
+      "too_short": "Maaloo bal'ina xiqqoo dabalaa (yoo xiqqaate qubee {{min}}).",
+      "too_long": "Ergaan keessan baay'ee dheeraadha. Maaloo qubee {{max}} gadi godhaa.",
+      "text_only": "Maaloo ergaa barreeffamaatiin deebisaa.",
+      "bad_contact": "Kun lakkoofsa bilbilaa, teessoo imeelii ykn maqaa fayyadamaa Telegram hin fakkaatu. Fakkeenya: +251 9XX XXX XXX, name@example.com, @username.",
+      "expired": "Unki kun amma hojii irra hin jiru. Maaloo fuula jalqabaa irraa irra deebi'aa jalqabaa.",
+      "limit": "Yeroo gabaabaa keessatti gaaffii hedduu ergitaniittu. Maaloo sa'aatii tokko booda yaalaa ykn kallattiin nu quunnamaa.",
+      "failed": "Gaaffiin keessan olkaa'amuu hin dandeenye. Maaloo irra deebi'aa yaalaa ykn odeeffannoo Nu Quunnamaa jala jiru fayyadamaa.",
+      "use_buttons": "Maaloo erguuf, irra deebi'uuf ykn haquuf qabduulee fayyadamaa.",
+      "private_only": "Iccitii keessaniif, tajaajila kana fayyadamuuf bot kana waliin haasaa dhuunfaa banaa."
+    },
+    "general": {
+      "unknown_command": "Ajajni kun hin jiru. Maaloo filannoo armaan gadii fayyadamaa ykn ajajoota jiran ilaaluuf /help ergaa.",
+      "fallback": "Ergaan keessan mata duree beekamaa waliin wal hin simne. Maaloo filannoo armaan gadii filadhaa ykn gaaffii keessan garee keenyaaf ergaa.",
+      "did_you_mean": "<b>{{topic}}</b> barbaaddaa?",
+      "open_topic": "{{topic}} Banaa",
+      "error": "Rakkoon uumameera. Maaloo yeroo muraasa booda irra deebi'aa yaalaa.",
+      "too_fast": "Ergaa saffisaan ergaa jirtu. Maaloo sekondii muraasa eegaa.",
+      "media_unsupported": "Asitti ergaa barreeffamaa qofa dubbisuu dandeenya. Madda suuraa qorachuuf /verify fayyadamaa.",
+      "blocked": "Tajaajila kana fayyadamuun isin irraa dhorkameera.",
+      "identity": "Kun gargaaraa dijitaalaa ofiisalaa Ariiti Tech ti. Tajaajila ofumaan hojjetu yoo ta'u, odeeffannoo dhaabbataa kenna, gaaffii fi fedhii keessanis garee keenyaaf dabarsa."
+    },
+    "help": {
+      "text": "<b>Ajajoota jiran</b>\n\n/start - Fuula jalqabaa banuu\n/about - Seenduubee, mul'ata, ergama, duudhaalee fi hoggansa\n/services - Tajaajila keenya\n/projects - Pirojektoota keenya\n/team - Garee keenya\n/contact - Odeeffannoo quunnamtii\n/support - Gaaffii gaafachuu ykn yaada kennuu\n/quote - Tajaajila gaafachuu\n/announcements - Odeeffannoo fi carraawwan\n/language - Afaan jijjiiruu\n/cancel - Unka amma jiru haquu\n/help - Tarree kana agarsiisuu\n\n<b>Meeshaalee dabalataa</b>\n\n/products - Oomishaalee dijitaalaa\n/channels - Chaanaloota ofiisalaa\n/verify - Madda suuraa qorachuu\n/weather, /remind - Haala qilleensaa fi yaadachiisa\n/stats, /forget - Sochii keessan ilaaluu ykn seenaa haasaa haquu",
+      "stats": "Sochii Keessan",
+      "forget": "Seenaa Haqi"
+    },
+    "cmd": {
+      "forget_done": "Seenaan haasaa keessanii haqameera.",
+      "stats": "<b>Sochii keessan</b>\n\nGuyyaa jalqabaa: {{first}}\nErgaa ergame: {{count}}\nAfaan: {{language}}",
+      "stats_empty": "Hanga ammaatti sochiin galmaa'e hin jiru.",
+      "echo_usage": "Akkaataa itti fayyadamaa: /echo ergaa keessan",
+      "remind_usage": "Akkaataa itti fayyadamaa: /remind <yeroo> <barreeffama>\n\nFakkeenya:\n/remind 30min Dhiyeessaa bilbiluu\n/remind 2h Wixinee ilaaluu",
+      "remind_invalid": "Yeroon kun sirrii miti. Akka 30s, 10min ykn 2h fayyadamaa.",
+      "remind_max": "Yaadachiisni hanga sa'aatii 24tti qofa danda'ama.",
+      "remind_set": "Yaadachiisni keessan yeroo {{time}} booda isin ga'a.",
+      "reminder": "Yaadachiisa",
+      "weather_usage": "Akkaataa itti fayyadamaa: /weather maqaa magaalaa",
+      "weather_failed": "Odeeffannoon haala qilleensaa bakka kanaa yeroo ammaa hin argamu.",
+      "time": "Sa'aatiin ammaa Finfinnee {{time}} dha."
+    },
+    "verify": {
+      "prompt": "<b>Qorannoo Madda Suuraa</b>\n\nSuuraa ykn faayila tokko ergaa. Odeeffannoo akkaataa itti hojjetame agarsiisu ni barbaanna: C2PA Content Credentials, mallattoo meeshaa AI fi ragaa kaameraa.\n\nTelegram suuraa idilee irraa odeeffannoo kana ni haqa. Bu'aa gaarii argachuuf suuraa akka faayilaatti (File) ergaa.",
+      "send_media": "Maaloo suuraa ykn faayila qorachiisuu barbaaddan ergaa, ykn /cancel ergaa.",
+      "analyzing": "Faayilli qoratamaa jira. Maaloo eegaa.",
+      "one_file": "Maaloo yeroo tokkotti faayila tokko qofa ergaa.",
+      "oversized": "Faayilichi baay'ee guddaadha. Hangi olaanaan 20 MB dha.",
+      "failed": "Faayilicha qorachuun hin danda'amne. Maaloo irra deebi'aa yaalaa.",
+      "another": "Suuraa Biraa Qoradhaa"
+    }
   }
 }

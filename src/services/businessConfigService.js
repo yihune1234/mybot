@@ -1,256 +1,200 @@
 const logger = require("../utils/logger");
-const { loadJSON, saveJSON } = require("../utils/dataStore");
 const { BUSINESS_CONFIG_FILE, MODE_RULE_BASED, MODE_HYBRID, MODE_AI_ENHANCED } = require("../utils/constants");
 const { isConnected } = require("../utils/db");
+const { createCollection } = require("./contentStore");
 const BusinessConfig = require("../models/BusinessConfig");
+const ContentCollection = require("../models/ContentCollection");
+const {
+  DEFAULT_COMPANY,
+  DEFAULT_WELCOME,
+  DEFAULT_SOCIAL_LINKS,
+  DEFAULT_CHANNEL_LINKS,
+  RETIRED_COMPANY_VALUES,
+  RETIRED_LINKS,
+  RETIRED_WELCOME_PREFIXES,
+} = require("../config/companyDefaults");
+
+const CONFIG_KEY = "business_config";
+const LEGACY_CONFIG_KEY = "ariiti_tech_config";
 
 const DEFAULT_CONFIG = {
-  company: {
-    name: "Ariiti Tech",
-    legalName: "Ariiti Technologies PLC",
-    positioning: "Business Technology Partner & Digital Solutions Provider",
-    brandMessage: "Building digital solutions for better businesses.",
-    description: "Ariiti Tech provides software development, digital products, e-commerce solutions, and business automation systems to help businesses and individuals improve their operations through technology.",
-    tagline: "Building digital solutions for better businesses.",
-    about: "Ariiti Tech is a premier business technology partner and digital solutions provider. We deliver enterprise-grade software development, innovative digital products, robust e-commerce solutions, and high-impact business automation systems that empower modern enterprises.",
-    aboutOr: "Ariiti Tech hiriyaa teeknoolojii daldalaa fi dhiheessaa furmaata dijitaalaati. Misoonsa software qulqullina olaanaa, oomishaalee dijitaalaa, e-commerce, fi sirnaalee automation daldalaa ammayyeessan ni dhiheessa.",
-    aboutAm: "አሪቲ ቴክ (Ariiti Tech) አስተማማኝ የቢዝነስ ቴክኖሎጂ አጋር እና የዲጂታል መፍትሄዎች አቅራቢ ድርጅት ነው። ዘመናዊ የሶፍትዌር ልማት፣ የዲጂታል ምርቶች፣ የኢ-ኮሜርስ መድረኮች እና የቢዝነስ አውቶሜሽን ሲስተሞችን በማቅረብ ድርጅቶች በቴክኖሎጂ ስራቸውን እንዲያሳድጉ ይረዳል።",
-    email: "contact@ariititech.com",
-    phone: "+251987414282",
-    telegram: "@AriitiTech",
-    telegramContact: "@Yihun2bel",
-    website: "https://ariiti.com",
-    location: "Addis Ababa, Ethiopia",
-    operatingHours: "Mon-Fri 8:30 AM - 5:30 PM EAT",
-    branding: {
-      primaryColor: "#093053",
-      secondaryColor: "#FFFFFF"
-    }
-  },
-  welcomeMessages: {
-    english: "Welcome to *Ariiti Tech* — Your Business Technology Partner & Digital Solutions Provider.\n\n_Building digital solutions for better businesses._\n\nAriiti Tech provides software development, digital products, e-commerce solutions, and business automation systems to help businesses and individuals improve their operations through technology.\n\n💡 *How can we empower your business today?* Explore our interactive options below:",
-    oromo: "Baga gara *Ariiti Tech* nagaan dhuftan — Hiriyaa Teeknoolojii Daldalaa fi Furmaata Dijitaalaa.\n\n_Daldala fooyya'aaf furmaata dijitaalaa ijaarra._\n\nAriiti Tech misoonsa software, oomishaalee dijitaalaa, e-commerce, fi sirnaalee automation daldalaa dhiheessuun hojii keessan ammayyeessa.\n\n💡 *Har'a maal keessatti isin gargaarru?* Qabduuwwan armaan gadii fayyadamaa:",
-    amharic: "እንኳን ወደ *አሪቲ ቴክ (Ariiti Tech)* በደህና መጡ — የቢዝነስ ቴክኖሎጂ አጋርዎ እና የዲጂታል መፍትሄዎች አቅራቢ።\n\n_ለተሻለ ንግድ ዘመናዊ ዲጂታል መፍትሄዎችን መገንባት።_\n\nአሪቲ ቴክ የሶፍትዌር ልማት፣ የዲጂታል ምርቶች፣ የኢ-ኮሜርስ እና የቢዝነስ አውቶሜሽን ሲስተሞችን በማቅረብ ድርጅቶች ስራቸውን በቴክኖሎጂ እንዲያሳድጉ ይረዳል።\n\n💡 *ዛሬ በምን ልንረዳዎ እንችላለን?* ከታች ያሉትን አማራጮች ይጠቀሙ፦"
-  },
-  socialLinks: [
-    { name: "LinkedIn", url: "https://www.linkedin.com/company/ariiti-tech", icon: "🔗" },
-    { name: "GitHub", url: "https://github.com/yihune1234", icon: "💻" },
-    { name: "Twitter / X", url: "https://twitter.com/AriitiTech", icon: "🐦" },
-    { name: "Facebook", url: "https://facebook.com/AriitiTech", icon: "👥" }
-  ],
-  channelLinks: [
-    { name: "Ariiti Tech Official Channel", url: "https://t.me/AriitiTech", icon: "📢" },
-    { name: "Tech Updates & Releases", url: "https://t.me/AriitiTechUpdates", icon: "🚀" }
-  ],
+  company: DEFAULT_COMPANY,
+  welcomeMessages: DEFAULT_WELCOME,
+  socialLinks: DEFAULT_SOCIAL_LINKS,
+  channelLinks: DEFAULT_CHANNEL_LINKS,
   menuVisibility: {
-    services: true,
-    products: true,
-    portfolio: true,
     about: true,
-    request_service: true,
+    services: true,
+    portfolio: true,
+    team: true,
     contact: true,
+    support: true,
+    announcements: true,
+    products: true,
+    request_service: true,
     channels: true,
-    languages: true
+    languages: true,
+    verify_media: true,
   },
-  menuOrder: [
-    "services",
-    "products",
-    "portfolio",
-    "about",
-    "request_service",
-    "contact",
-    "channels",
-    "languages"
-  ],
-  availableLanguages: [
-    { code: "en", name: "English", emoji: "🇺🇸" },
-    { code: "om", name: "Afaan Oromoo", emoji: "🇪🇹" },
-    { code: "am", name: "አማርኛ (Amharic)", emoji: "🇪🇹" }
-  ],
-  operatingMode: MODE_RULE_BASED,
+  operatingMode: MODE_HYBRID,
   aiConfig: {
     provider: "gemini",
-    model: "gemini-1.5-flash",
-    enabled: false,
+    model: "gemini-2.5-flash",
+    enabled: true,
     temperature: 0.3,
-    timeoutMs: 8000
-  },
-  leadScoring: {
-    hasBudget: 30,
-    hasTimeline: 20,
-    verifiedContact: 25,
-    detailedDescription: 25
+    timeoutMs: 8000,
   },
   notificationPreferences: {
-    notifyAdminOnNewLead: true,
-    notifyAdminOnQuote: true
-  }
+    activityFeed: true,
+  },
 };
 
-let configCache = null;
+/** Drop links that earlier versions shipped but that do not lead to the company. */
+function normalizeLinks(saved, defaults) {
+  if (!Array.isArray(saved)) return structuredClone(defaults);
+  const kept = saved.filter((link) => !RETIRED_LINKS.includes(link.url));
+  if (kept.length === saved.length) return kept;
+  const missing = defaults.filter((link) => !kept.some((k) => k.url === link.url));
+  return [...structuredClone(missing), ...kept];
+}
+
+/**
+ * Bring saved configuration up to date: add fields introduced later and replace
+ * values an earlier version shipped by mistake. Edited values are kept.
+ */
+function normalizeConfig(saved) {
+  const source = saved && typeof saved === "object" ? saved : {};
+  const defaults = structuredClone(DEFAULT_CONFIG);
+
+  const company = { ...defaults.company, ...(source.company || {}) };
+  for (const [field, retired] of Object.entries(RETIRED_COMPANY_VALUES)) {
+    if (retired.includes(company[field])) company[field] = defaults.company[field];
+  }
+
+  const welcomeMessages = { ...defaults.welcomeMessages, ...(source.welcomeMessages || {}) };
+  for (const [lang, prefix] of Object.entries(RETIRED_WELCOME_PREFIXES)) {
+    if (!welcomeMessages[lang] || welcomeMessages[lang].startsWith(prefix)) {
+      welcomeMessages[lang] = defaults.welcomeMessages[lang];
+    }
+  }
+
+  return {
+    ...defaults,
+    ...source,
+    company,
+    welcomeMessages,
+    socialLinks: normalizeLinks(source.socialLinks, defaults.socialLinks),
+    channelLinks: normalizeLinks(source.channelLinks, defaults.channelLinks),
+    menuVisibility: { ...defaults.menuVisibility, ...(source.menuVisibility || {}) },
+    aiConfig: { ...defaults.aiConfig, ...(source.aiConfig || {}) },
+    notificationPreferences: { ...defaults.notificationPreferences, ...(source.notificationPreferences || {}) },
+  };
+}
+
+const store = createCollection(CONFIG_KEY, BUSINESS_CONFIG_FILE, DEFAULT_CONFIG, { normalize: normalizeConfig });
 
 function getConfig() {
-  if (!configCache) {
-    configCache = loadJSON(BUSINESS_CONFIG_FILE, DEFAULT_CONFIG);
-  }
-  return configCache;
+  return store.get();
 }
 
 function saveConfig(newConfig) {
-  configCache = newConfig;
-  saveJSON(BUSINESS_CONFIG_FILE, configCache);
-  logger.info("Business configuration successfully saved locally.");
-
-  if (isConnected()) {
-    BusinessConfig.findOneAndUpdate(
-      { key: "ariiti_tech_config" },
-      {
-        $set: {
-          company: configCache.company,
-          operatingMode: configCache.operatingMode,
-        },
-      },
-      { upsert: true, returnDocument: "after" }
-    )
-      .then(() => logger.info("Business config & contacts synced to MongoDB Atlas."))
-      .catch((err) => logger.warn(`Failed to sync config to MongoDB: ${err.message}`));
-  }
-
-  return configCache;
+  store.set(newConfig);
+  logger.info("Business configuration saved.");
+  return newConfig;
 }
 
 async function updateCompanyProfile(updates) {
   const current = getConfig();
   current.company = { ...current.company, ...updates };
-  saveConfig(current);
-
-  if (isConnected()) {
-    try {
-      await BusinessConfig.findOneAndUpdate(
-        { key: "ariiti_tech_config" },
-        { $set: { company: current.company } },
-        { upsert: true, returnDocument: "after" }
-      );
-      logger.info("Company profile updated directly in MongoDB Atlas.");
-    } catch (err) {
-      logger.warn(`Failed to update company profile in MongoDB: ${err.message}`);
-    }
-  }
-
-  return current;
+  return saveConfig(current);
 }
 
 function getWelcomeMessage(lang = "english") {
-  const cfg = getConfig();
-  const msgs = cfg.welcomeMessages || DEFAULT_CONFIG.welcomeMessages;
+  const messages = getConfig().welcomeMessages;
   const normalized = (lang || "english").toLowerCase();
-  if (normalized === "oromo" || normalized === "om") return msgs.oromo || msgs.english;
-  if (normalized === "amharic" || normalized === "am") return msgs.amharic || msgs.english;
-  return msgs.english || DEFAULT_CONFIG.welcomeMessages.english;
+  if (normalized === "oromo" || normalized === "om") return messages.oromo || messages.english;
+  if (normalized === "amharic" || normalized === "am") return messages.amharic || messages.english;
+  return messages.english;
 }
 
 function updateWelcomeMessage(lang, text) {
   const current = getConfig();
-  if (!current.welcomeMessages) current.welcomeMessages = { ...DEFAULT_CONFIG.welcomeMessages };
   const normalized = (lang || "english").toLowerCase();
-  if (normalized.startsWith("or")) current.welcomeMessages.oromo = text;
+  if (normalized.startsWith("or") || normalized === "om") current.welcomeMessages.oromo = text;
   else if (normalized.startsWith("am")) current.welcomeMessages.amharic = text;
   else current.welcomeMessages.english = text;
   saveConfig(current);
   return current.welcomeMessages;
 }
 
-function getSocialLinks() {
-  const cfg = getConfig();
-  return cfg.socialLinks || DEFAULT_CONFIG.socialLinks;
-}
-
-function addSocialLink(name, url, icon = "🔗") {
+function upsertLink(listName, name, url, icon) {
   const current = getConfig();
-  if (!current.socialLinks) current.socialLinks = [];
-  current.socialLinks = current.socialLinks.filter((s) => s.name.toLowerCase() !== name.toLowerCase());
-  current.socialLinks.push({ name, url, icon });
+  current[listName] = current[listName].filter((link) => link.name.toLowerCase() !== name.toLowerCase());
+  current[listName].push({ name, url, icon });
   saveConfig(current);
-  return current.socialLinks;
+  return current[listName];
 }
 
-function removeSocialLink(name) {
+function removeLink(listName, name) {
   const current = getConfig();
-  if (!current.socialLinks) return [];
-  current.socialLinks = current.socialLinks.filter((s) => s.name.toLowerCase() !== name.toLowerCase());
+  current[listName] = current[listName].filter((link) => link.name.toLowerCase() !== name.toLowerCase());
   saveConfig(current);
-  return current.socialLinks;
+  return current[listName];
 }
 
-function getChannelLinks() {
-  const cfg = getConfig();
-  return cfg.channelLinks || DEFAULT_CONFIG.channelLinks;
-}
-
-function addChannelLink(name, url, icon = "📢") {
-  const current = getConfig();
-  if (!current.channelLinks) current.channelLinks = [];
-  current.channelLinks = current.channelLinks.filter((c) => c.name.toLowerCase() !== name.toLowerCase());
-  current.channelLinks.push({ name, url, icon });
-  saveConfig(current);
-  return current.channelLinks;
-}
-
-function removeChannelLink(name) {
-  const current = getConfig();
-  if (!current.channelLinks) return [];
-  current.channelLinks = current.channelLinks.filter((c) => c.name.toLowerCase() !== name.toLowerCase());
-  saveConfig(current);
-  return current.channelLinks;
-}
+const getSocialLinks = () => getConfig().socialLinks;
+const addSocialLink = (name, url, icon = "") => upsertLink("socialLinks", name, url, icon);
+const removeSocialLink = (name) => removeLink("socialLinks", name);
+const getChannelLinks = () => getConfig().channelLinks;
+const addChannelLink = (name, url, icon = "") => upsertLink("channelLinks", name, url, icon);
+const removeChannelLink = (name) => removeLink("channelLinks", name);
 
 function getMenuVisibility() {
-  const cfg = getConfig();
-  return cfg.menuVisibility || DEFAULT_CONFIG.menuVisibility;
+  return getConfig().menuVisibility;
 }
 
 function toggleMenuSection(sectionKey) {
   const current = getConfig();
-  if (!current.menuVisibility) current.menuVisibility = { ...DEFAULT_CONFIG.menuVisibility };
+  if (!(sectionKey in DEFAULT_CONFIG.menuVisibility)) return null;
   current.menuVisibility[sectionKey] = !current.menuVisibility[sectionKey];
   saveConfig(current);
   return current.menuVisibility[sectionKey];
 }
 
-async function syncConfigWithDB() {
-  if (!isConnected()) return;
+function toggleActivityFeed() {
+  const current = getConfig();
+  current.notificationPreferences.activityFeed = !current.notificationPreferences.activityFeed;
+  saveConfig(current);
+  return current.notificationPreferences.activityFeed;
+}
 
+/**
+ * Earlier versions kept only the company profile and the operating mode in
+ * MongoDB. Import that record once, before the full configuration is stored.
+ */
+async function importLegacyConfig() {
+  if (!isConnected()) return;
   try {
-    const doc = await BusinessConfig.findOne({ key: "ariiti_tech_config" });
-    if (doc && doc.company) {
-      const current = getConfig();
-      current.company = { ...current.company, ...doc.company.toObject() };
-      if (doc.operatingMode) current.operatingMode = doc.operatingMode;
-      saveJSON(BUSINESS_CONFIG_FILE, current);
-      configCache = current;
-      logger.info("Loaded latest business contacts from MongoDB Atlas into memory.");
-    } else {
-      const current = getConfig();
-      await BusinessConfig.findOneAndUpdate(
-        { key: "ariiti_tech_config" },
-        {
-          $setOnInsert: {
-            company: current.company,
-            operatingMode: current.operatingMode,
-          },
-        },
-        { upsert: true }
-      );
-      logger.info("Seeded initial business config to MongoDB Atlas.");
-    }
+    if (await ContentCollection.exists({ key: CONFIG_KEY })) return;
+    const legacy = await BusinessConfig.findOne({ key: LEGACY_CONFIG_KEY }).lean();
+    if (!legacy || !legacy.company) return;
+
+    const current = getConfig();
+    saveConfig(
+      normalizeConfig({
+        ...current,
+        company: { ...current.company, ...legacy.company },
+        operatingMode: legacy.operatingMode || current.operatingMode,
+      })
+    );
+    logger.info("Imported the company profile saved by an earlier version.");
   } catch (err) {
-    logger.warn(`Failed to sync business config with DB: ${err.message}`);
+    logger.warn(`Could not import the earlier company profile: ${err.message}`);
   }
 }
 
 function getOperatingMode() {
-  const current = getConfig();
-  return current.operatingMode || MODE_RULE_BASED;
+  return getConfig().operatingMode || MODE_RULE_BASED;
 }
 
 function setOperatingMode(mode) {
@@ -260,9 +204,7 @@ function setOperatingMode(mode) {
   }
   const current = getConfig();
   current.operatingMode = mode;
-  if (current.aiConfig) {
-    current.aiConfig.enabled = (mode !== MODE_RULE_BASED);
-  }
+  current.aiConfig.enabled = mode !== MODE_RULE_BASED;
   saveConfig(current);
   logger.info(`Operating mode set to: ${mode}`);
   return current;
@@ -277,6 +219,7 @@ function updateAIConfig(aiUpdates) {
 module.exports = {
   getConfig,
   saveConfig,
+  normalizeConfig,
   updateCompanyProfile,
   getWelcomeMessage,
   updateWelcomeMessage,
@@ -288,7 +231,8 @@ module.exports = {
   removeChannelLink,
   getMenuVisibility,
   toggleMenuSection,
-  syncConfigWithDB,
+  toggleActivityFeed,
+  importLegacyConfig,
   getOperatingMode,
   setOperatingMode,
   updateAIConfig,

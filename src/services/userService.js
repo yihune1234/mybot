@@ -29,6 +29,13 @@ function trackUser(msg) {
   } else {
     stats[uid].lastSeen = now;
     if (msg.from.language_code) stats[uid].language = msg.from.language_code;
+    const entry = userList.find((u) => u.id === uid);
+    if (entry) {
+      entry.firstName = msg.from.first_name || entry.firstName;
+      entry.username = msg.from.username || "";
+    } else {
+      userList.push({ id: uid, firstName: msg.from.first_name || "", username: msg.from.username || "" });
+    }
   }
   stats[uid].messageCount++;
   saveJSON(STATS_FILE, stats);
@@ -107,7 +114,8 @@ function setUserLanguage(userId, lang) {
   if (isConnected()) {
     User.updateOne(
       { telegramId: userId },
-      { $set: { languageCode: lang, lastSeen: new Date() } }
+      { $set: { preferredLanguage: lang, lastSeen: new Date() } },
+      { upsert: true }
     ).catch((err) => logger.warn(`Failed to sync language to MongoDB for ${userId}: ${err.message}`));
   }
 }
@@ -123,6 +131,32 @@ function hasSelectedLanguage(userId) {
 
 function isNewUser(userId) {
   return !stats[userId] || !stats[userId].firstSeen;
+}
+
+/** Reload the user list and language choices when the local files were lost. */
+async function restoreUsersFromDB() {
+  if (!isConnected()) return;
+  const users = await User.find({}).lean();
+  const knownIds = new Set(userList.map((u) => u.id));
+
+  for (const user of users) {
+    const id = user.telegramId;
+    if (!knownIds.has(id)) userList.push({ id, firstName: user.firstName || "", username: user.username || "" });
+    if (!stats[id]) {
+      stats[id] = {
+        firstSeen: new Date(user.firstSeen || Date.now()).toISOString(),
+        lastSeen: new Date(user.lastSeen || Date.now()).toISOString(),
+        messageCount: 0,
+        language: user.languageCode || "unknown",
+      };
+    }
+    if (user.preferredLanguage && !stats[id].languageSelected) {
+      stats[id].preferredLanguage = user.preferredLanguage;
+      stats[id].languageSelected = true;
+    }
+  }
+  saveJSON(STATS_FILE, stats);
+  saveJSON(USER_LIST_FILE, userList);
 }
 
 function getAllUsers() {
@@ -145,4 +179,5 @@ module.exports = {
   getUserLanguage,
   hasSelectedLanguage,
   isNewUser,
+  restoreUsersFromDB,
 };

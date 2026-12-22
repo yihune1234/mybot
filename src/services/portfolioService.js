@@ -1,17 +1,12 @@
-const { loadJSON, saveJSON } = require("../utils/dataStore");
+const { createCollection } = require("./contentStore");
 const logger = require("../utils/logger");
 const { PORTFOLIO_FILE } = require("../utils/constants");
+const { DEFAULT_PORTFOLIO } = require("../config/companyDefaults");
 
-let portfolioCache = null;
-
-function loadPortfolio() {
-  portfolioCache = loadJSON(PORTFOLIO_FILE, []);
-  return portfolioCache;
-}
+const store = createCollection("portfolio", PORTFOLIO_FILE, DEFAULT_PORTFOLIO);
 
 function getAllPortfolio() {
-  if (!portfolioCache) loadPortfolio();
-  return portfolioCache;
+  return store.get();
 }
 
 function getActivePortfolio() {
@@ -23,10 +18,9 @@ function getPortfolioById(id) {
 }
 
 function savePortfolio(portfolio) {
-  portfolioCache = portfolio;
-  saveJSON(PORTFOLIO_FILE, portfolioCache);
+  store.set(portfolio);
   logger.info("Portfolio catalog saved.");
-  return portfolioCache;
+  return portfolio;
 }
 
 function updatePortfolioProject(id, updates) {
@@ -49,13 +43,13 @@ function addPortfolioProject(data) {
   const list = getAllPortfolio();
   const newItem = {
     id: data.id || `port_${Date.now()}`,
-    title: data.title || "New Showcase Project",
+    title: data.title || "New Project",
     category: data.category || "Digital Solutions",
     description: data.description || "",
-    techStack: data.techStack || "Modern Tech Stack",
+    techStack: data.techStack || "",
     liveUrl: data.liveUrl || "",
     githubUrl: data.githubUrl || "",
-    isActive: true,
+    isActive: data.isActive !== false,
   };
   list.push(newItem);
   savePortfolio(list);

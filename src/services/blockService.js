@@ -1,41 +1,40 @@
-const { loadJSON, saveJSON } = require("../utils/dataStore");
+const { createCollection } = require("./contentStore");
 const logger = require("../utils/logger");
-const path = require("path");
+const { BLOCKED_USERS_FILE } = require("../utils/constants");
 
-const DATA_DIR = path.resolve(__dirname, "..", "..", "data");
-const BLOCK_FILE = path.join(DATA_DIR, "blockedUsers.json");
-
-let blockedUsers = loadJSON(BLOCK_FILE, {});
+const store = createCollection("blocked_users", BLOCKED_USERS_FILE, {});
 
 function blockUser(userId, reason, blockedBy) {
+  const blockedUsers = store.get();
   blockedUsers[userId] = {
     blockedAt: new Date().toISOString(),
     reason: reason || "No reason provided",
     blockedBy: blockedBy || "admin",
   };
-  saveJSON(BLOCK_FILE, blockedUsers);
-  logger.info(`🚫 User ${userId} blocked: ${reason}`);
+  store.set(blockedUsers);
+  logger.info(`User ${userId} blocked: ${reason}`);
   return blockedUsers[userId];
 }
 
 function unblockUser(userId) {
+  const blockedUsers = store.get();
   if (!blockedUsers[userId]) return false;
   delete blockedUsers[userId];
-  saveJSON(BLOCK_FILE, blockedUsers);
-  logger.info(`✅ User ${userId} unblocked`);
+  store.set(blockedUsers);
+  logger.info(`User ${userId} unblocked`);
   return true;
 }
 
 function isBlocked(userId) {
-  return !!blockedUsers[userId];
+  return !!store.get()[userId];
 }
 
 function getBlockedUsers() {
-  return blockedUsers;
+  return store.get();
 }
 
 function getBlockReason(userId) {
-  return blockedUsers[userId]?.reason || null;
+  return store.get()[userId]?.reason || null;
 }
 
 module.exports = {

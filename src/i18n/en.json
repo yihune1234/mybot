@@ -4,82 +4,205 @@
     "code": "en",
     "emoji": "🇺🇸"
   },
-  "welcome": {
-    "first_time": "Welcome! Please select your preferred language to continue.",
-    "select_language": "🌐 *Language Selection*\n\nPlease choose your preferred language:",
-    "language_saved": "✅ Language set to English 🇺🇸",
-    "hello": "Hello! How can I help you today?",
-    "hello_oromo": "Akkam jirtu! Har'a maal keessatti isin gargaaruu danda'a?"
-  },
   "commands": {
-    "start": "Hello 👋 I am the official AI assistant and digital portfolio of Yihune B — a software developer and system builder.\n\nI can help you with:\n• Understanding Yihune's skills and services\n• Technical guidance and advice\n• Weather updates, jokes, reminders, and more\n\nUse /help to see what I can do!",
-    "help": "🤖 *Help Menu*\nSelect an option below:",
-    "help_about": "About",
-    "help_stats": "Stats",
-    "help_joke": "Joke",
-    "help_forget": "Clear Memory",
-    "forget_done": "🧹 Memory cleared! I've forgotten our previous conversation.",
-    "forget_oromo": "🧹 Yaadannoo qulqulleffame! Haasa'aa duraa irraanfadheera.",
-    "stats_title": "📊 *Your Stats*",
-    "stats_first_seen": "📅 First seen",
-    "stats_messages": "💬 Messages sent",
-    "stats_language": "🌐 Language",
-    "stats_memory": "🧠 Conversation memory",
-    "stats_no_data": "No stats found for you yet. Send a message first!",
-    "ping_response": "Pong! 🏓",
-    "ping_time": "Response time",
-    "echo_usage": "Usage: /echo <message>",
-    "remind_usage": "Usage: /remind <time> <text>\nExamples:\n/remind 10s buy milk\n/remind 5min call mom\n/remind 1h take a break",
-    "remind_invalid": "Invalid time format. Use e.g. 10s, 5min, 1h",
-    "remind_max": "Reminder max is 24 hours.",
-    "remind_set": "✅ Reminder set! I'll remind you in",
-    "weather_usage": "Usage: /weather <city name>",
-    "weather_unavailable": "Sorry, weather service is unavailable right now.",
-    "weather_ask_city": "Which city would you like the weather for? Try /weather <city>!"
-  },
-  "language_command": {
-    "title": "🌐 *Language Settings*\n\nCurrent language: {{language}} {{emoji}}\n\nSelect your preferred language:",
-    "switched": "✅ Language switched to {{language}} {{emoji}}\n\nFrom now on, all conversations will be in {{language}}.",
-    "button_en": "English 🇺🇸",
-    "button_om": "Afaan Oromoo 🇪🇹",
-    "current": "Current language"
-  },
-  "admin": {
-    "not_admin": "⛔ Only the admin can use this command.",
-    "reload_ok": "🔄 Replies reloaded and classifier retrained successfully!",
-    "reload_fail": "❌ Reload failed",
-    "broadcast_sending": "📤 Broadcasting to {{count}} users...",
-    "broadcast_done": "✅ Broadcast complete!\n✓ Sent: {{sent}}\n✗ Failed: {{failed}}",
-    "broadcast_usage": "Usage: /broadcast <message>",
-    "getuser_not_found": "User not found.",
-    "statsall_title": "📊 *Global Stats*",
-    "statsall_users": "👥 Total users",
-    "statsall_messages": "💬 Total messages",
-    "statsall_top": "🏆 *Top 5 users:*"
-  },
-  "time": {
-    "current": "🕐 The current time is {{time}}."
-  },
-  "help_response": "I can chat, tell jokes, check weather, set reminders, and more! Try /help to see the menu.",
-  "joke": {
-    "no_jokes": "I don't know any jokes right now!",
-    "no_jokes_oromo": "Waan kolfaa amma hin beeku!",
-    "next": "Next →",
-    "prev": "← Prev",
-    "next_oromo": "Kan itti aanu →",
-    "prev_oromo": "← Kan duraa",
-    "no_more": "No more jokes on this page."
-  },
-  "errors": {
-    "generic": "Sorry, something went wrong. Please try again.",
-    "weather_fetch": "Sorry, couldn't fetch weather data for that city."
+    "ping_response": "The service is running.",
+    "ping_time": "Response time"
   },
   "verify": {
-    "usage": "🔍 *AI Media Verification (C2PA & SynthID)*\n\nPlease send or forward an image or file, or reply to any photo with `/verify` to inspect its C2PA Content Credentials, Google SynthID watermark, and origin history.",
-    "analyzing": "⏳ *Analyzing media provenance...*\nChecking C2PA digital credentials, Google SynthID markers, and metadata...",
-    "multiple_files": "⚠️ *Please send only one media file at a time* for accurate provenance and metadata verification.",
-    "oversized": "❌ *File exceeds size limit.* Maximum allowed size is 20 MB.",
-    "download_failed": "❌ Could not download media file from Telegram servers. Please try again.",
-    "button": "🔍 Verify Media (C2PA)"
+    "usage": "<b>Image Origin Check</b>\n\nSend one image or file. We will look for embedded information about how it was made: C2PA Content Credentials, AI tool markers and camera details.\n\nTelegram removes this information from ordinary photos. For a useful result, send the image as a file."
+  },
+  "ui": {
+    "nav": {
+      "home": "Home",
+      "about": "About Us",
+      "services": "Our Services",
+      "projects": "Our Projects",
+      "team": "Our Team",
+      "contact": "Contact Us",
+      "support": "Customer Support",
+      "announcements": "Announcements",
+      "products": "Digital Products",
+      "main_menu": "Main Menu",
+      "back": "Back",
+      "cancel": "Cancel",
+      "submit": "Submit",
+      "start_over": "Start Over",
+      "request_service": "Request a Service",
+      "channels": "Official Channels",
+      "verify_media": "Check Image Origin",
+      "previous": "Previous",
+      "next": "Next",
+      "help": "Help"
+    },
+    "language": {
+      "prompt": "Please select your preferred language.",
+      "intro": "The official digital communication channel of Ariiti Tech."
+    },
+    "about": {
+      "title": "About {{company}}",
+      "background": "Company Background",
+      "vision": "Vision",
+      "mission": "Mission",
+      "values": "Values",
+      "leadership": "Leadership",
+      "leadership_note": "Both Co-CEOs hold equal executive authority and share responsibility for the company's strategic direction, management and organizational decisions."
+    },
+    "services": {
+      "title": "Our Services",
+      "intro": "Ariiti Tech helps businesses improve their operations through technology. Select a category to see the services it includes.",
+      "category_intro": "Select a service to see its details.",
+      "empty": "No services are listed at the moment. Please contact our team to discuss your requirements.",
+      "not_found": "This service is no longer available.",
+      "all": "All Services",
+      "request_this": "Request This Service"
+    },
+    "category": {
+      "software": "Software Development",
+      "ecommerce": "E-commerce Solutions",
+      "automation": "Business Automation",
+      "innovation": "Digital Innovation"
+    },
+    "label": {
+      "features": "Included",
+      "price": "Starting price",
+      "pricing": "Pricing",
+      "price_on_request": "Provided on request",
+      "timeline": "Estimated timeline",
+      "days": "{{count}} days",
+      "technology": "Technology"
+    },
+    "products": {
+      "title": "Digital Products",
+      "intro": "Select a product to see its details.",
+      "empty": "No ready-made products are listed at the moment. Our team can discuss a solution for your business.",
+      "not_found": "This product is no longer available.",
+      "all": "All Products",
+      "order": "Request This Product",
+      "view": "View Product"
+    },
+    "projects": {
+      "title": "Our Projects",
+      "intro": "Select a project to see its details.",
+      "empty": "No projects are published at the moment. Please contact our team to learn about our work.",
+      "not_found": "This project is no longer available.",
+      "all": "All Projects",
+      "visit": "Visit Project",
+      "source": "View on GitHub"
+    },
+    "team": {
+      "title": "Our Team",
+      "members": "Team Members"
+    },
+    "contact": {
+      "title": "Contact Us",
+      "intro": "You can reach the Ariiti Tech team through the following channels.",
+      "phone": "Phone",
+      "email": "Email",
+      "telegram": "Telegram",
+      "channel": "Official channel",
+      "website": "Website",
+      "location": "Location",
+      "hours": "Working hours",
+      "message": "Message on Telegram"
+    },
+    "channels": {
+      "title": "Official Channels",
+      "intro": "Follow Ariiti Tech for company updates and announcements."
+    },
+    "ann": {
+      "title": "Announcements",
+      "intro": "Official updates and opportunities from Ariiti Tech. Select an announcement to read it.",
+      "empty": "There are no announcements at the moment. New updates and opportunities will appear here and on our official channel.",
+      "not_found": "This announcement is no longer available.",
+      "type_update": "Update",
+      "type_opportunity": "Opportunity",
+      "all": "All Announcements",
+      "open_link": "Learn More"
+    },
+    "support": {
+      "title": "Customer Support",
+      "intro": "How can we help you? Your message goes directly to our team, and we reply to you in this chat.",
+      "ask": "Ask a Question",
+      "feedback": "Share Feedback",
+      "question_prompt": "Please write your question in one message.",
+      "feedback_prompt": "Please write your feedback in one message. Suggestions and concerns are both welcome.",
+      "review_question": "Please review your question before sending it.",
+      "review_feedback": "Please review your feedback before sending it.",
+      "sent_question": "<b>Your question has been received.</b>\n\nReference: <code>{{reference}}</code>\n\nOur team will reply to you in this chat.",
+      "sent_feedback": "<b>Thank you for your feedback.</b>\n\nReference: <code>{{reference}}</code>\n\nIt has been shared with our team.",
+      "reply_header": "Reply from Ariiti Tech",
+      "reply_reference": "Reference",
+      "reply_original": "Your message",
+      "problem": "We are sorry that something is not working as expected. Please describe the problem to our team, and we will reply to you in this chat."
+    },
+    "quote": {
+      "step": "Service Request - Step {{step}} of 4",
+      "q1": "Which service do you need? Select a category, or write the service in your own words.",
+      "selected": "Selected service",
+      "q2": "Please describe what you would like to achieve and the main features you need.",
+      "q3": "What is your expected timeline or budget?",
+      "q3_skip": "Not decided yet",
+      "q4": "How should our team contact you? Send a phone number, an email address or a Telegram username.",
+      "use_telegram": "Contact me in this chat",
+      "this_chat": "This Telegram chat",
+      "review": "Please review your request before sending it.",
+      "f_service": "Service",
+      "f_description": "Requirements",
+      "f_budget": "Timeline or budget",
+      "f_contact": "Contact",
+      "sent": "<b>Your service request has been received.</b>\n\nReference: <code>{{reference}}</code>\n\nThank you for considering Ariiti Tech. Our team will review your request and contact you."
+    },
+    "form": {
+      "cancelled": "The form was cancelled. Nothing was sent.",
+      "nothing_to_cancel": "There is nothing to cancel.",
+      "too_short": "Please provide a little more detail (at least {{min}} characters).",
+      "too_long": "Your message is too long. Please keep it under {{max}} characters.",
+      "text_only": "Please answer with a text message.",
+      "bad_contact": "That does not look like a phone number, an email address or a Telegram username. Examples: +251 9XX XXX XXX, name@example.com, @username.",
+      "expired": "This form is no longer active. Please start again from the menu.",
+      "limit": "You have sent several requests in a short time. Please try again in an hour, or contact us directly.",
+      "failed": "Your request could not be saved. Please try again, or use the details under Contact Us.",
+      "use_buttons": "Please use the buttons to submit, start over or cancel.",
+      "private_only": "For your privacy, please open a private chat with this bot to use this feature."
+    },
+    "general": {
+      "unknown_command": "That command is not available. Please use the menu below, or send /help to see the available commands.",
+      "fallback": "We could not match your message to a topic. Please choose an option below, or send your question to our team.",
+      "did_you_mean": "Are you looking for <b>{{topic}}</b>?",
+      "open_topic": "Open {{topic}}",
+      "error": "Something went wrong on our side. Please try again in a moment.",
+      "too_fast": "You are sending messages too quickly. Please wait a few seconds.",
+      "media_unsupported": "We can only read text messages here. To check the origin of an image, use /verify.",
+      "blocked": "Your access to this service has been suspended.",
+      "identity": "This is the official digital assistant of Ariiti Tech. It is an automated service that provides company information and passes your questions and requests to our team."
+    },
+    "help": {
+      "text": "<b>Available commands</b>\n\n/start - Open the main menu\n/about - Company background, vision, mission, values and leadership\n/services - Our services\n/projects - Our projects\n/team - Our team\n/contact - Contact details\n/support - Ask a question or share feedback\n/quote - Request a service\n/announcements - Updates and opportunities\n/language - Change the language\n/cancel - Cancel the current form\n/help - Show this list\n\n<b>Additional tools</b>\n\n/products - Digital products\n/channels - Official channels\n/verify - Check the origin of an image\n/weather, /remind - Weather and reminders\n/stats, /forget - View your activity or clear the conversation history",
+      "stats": "Your Activity",
+      "forget": "Clear History"
+    },
+    "cmd": {
+      "forget_done": "Your conversation history has been cleared.",
+      "stats": "<b>Your activity</b>\n\nFirst visit: {{first}}\nMessages sent: {{count}}\nLanguage: {{language}}",
+      "stats_empty": "No activity has been recorded yet.",
+      "echo_usage": "Usage: /echo your message",
+      "remind_usage": "Usage: /remind <time> <text>\n\nExamples:\n/remind 30min Call the supplier\n/remind 2h Review the proposal",
+      "remind_invalid": "That time is not valid. Use a format such as 30s, 10min or 2h.",
+      "remind_max": "Reminders can be set for up to 24 hours.",
+      "remind_set": "Your reminder is set for {{time}} from now.",
+      "reminder": "Reminder",
+      "weather_usage": "Usage: /weather city name",
+      "weather_failed": "Weather information is not available for that location right now.",
+      "time": "The current time in Addis Ababa is {{time}}."
+    },
+    "verify": {
+      "prompt": "<b>Image Origin Check</b>\n\nSend one image or file. We will look for embedded information about how it was made: C2PA Content Credentials, AI tool markers and camera details.\n\nTelegram removes this information from ordinary photos. For a useful result, send the image as a file.",
+      "send_media": "Please send the image or file you want to check, or send /cancel.",
+      "analyzing": "Checking the file. Please wait.",
+      "one_file": "Please send one file at a time.",
+      "oversized": "The file is too large. The maximum size is 20 MB.",
+      "failed": "The file could not be checked. Please try again.",
+      "another": "Check Another Image"
+    }
   }
 }

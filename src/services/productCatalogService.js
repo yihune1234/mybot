@@ -1,17 +1,11 @@
-const { loadJSON, saveJSON } = require("../utils/dataStore");
+const { createCollection } = require("./contentStore");
 const logger = require("../utils/logger");
 const { PRODUCTS_FILE } = require("../utils/constants");
 
-let productCache = null;
-
-function loadProducts() {
-  productCache = loadJSON(PRODUCTS_FILE, []);
-  return productCache;
-}
+const store = createCollection("products", PRODUCTS_FILE, []);
 
 function getAllProducts() {
-  if (!productCache) loadProducts();
-  return productCache;
+  return store.get();
 }
 
 function getActiveProducts() {
@@ -23,10 +17,9 @@ function getProductById(productId) {
 }
 
 function saveProducts(products) {
-  productCache = products;
-  saveJSON(PRODUCTS_FILE, productCache);
+  store.set(products);
   logger.info("Products catalog saved.");
-  return productCache;
+  return products;
 }
 
 function updateProduct(productId, updates) {
@@ -53,9 +46,9 @@ function addProduct(productData) {
     category: productData.category || "Digital Solutions",
     description: productData.description || "",
     features: productData.features || [],
-    pricing: productData.pricing || "Contact for pricing",
+    pricing: productData.pricing || "",
     demoUrl: productData.demoUrl || "",
-    isActive: true,
+    isActive: productData.isActive !== false,
   };
   products.push(newProduct);
   saveProducts(products);

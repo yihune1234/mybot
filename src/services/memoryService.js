@@ -1,11 +1,13 @@
 const { loadJSON, saveJSON } = require("../utils/dataStore");
-const logger = require("../utils/logger");
 const {
   MEMORY_FILE,
   MEMORY_MAX_MESSAGES,
   MEMORY_SUMMARY_THRESHOLD,
   STATE_IDLE,
 } = require("../utils/constants");
+
+// An unfinished form is dropped after a day, so a later message is not read as an answer.
+const STATE_EXPIRY_MS = 24 * 60 * 60 * 1000;
 
 let memories = migrateData(loadJSON(MEMORY_FILE, {}));
 
@@ -82,7 +84,7 @@ function generateSummary(messages, previousSummary) {
   }
   const topicList = [...topics].slice(0, 10).join(", ");
   const count = userMessages.length;
-  return `💬 ${count} previous messages | Topics: ${topicList || "general"}`;
+  return `${count} previous messages | Topics: ${topicList || "general"}`;
 }
 
 function getMemoryString(userId) {
@@ -111,14 +113,20 @@ function getContext(userId) {
 // Conversation State & Context Management
 function getUserState(userId) {
   ensureUserSession(userId);
+  const { state, stateUpdatedAt } = memories[userId].session;
+  if (state && state !== STATE_IDLE && Date.now() - (stateUpdatedAt || 0) > STATE_EXPIRY_MS) {
+    clearUserState(userId);
+  }
   return {
     state: memories[userId].session.state || STATE_IDLE,
     data: memories[userId].session.stateData || {},
   };
 }
 
+/** Update the current state and add to its data. Use startUserState for a new form. */
 function setUserState(userId, state, data = {}) {
   ensureUserSession(userId);
+  memories[userId].session.stateUpdatedAt = Date.now();
   memories[userId].session.state = state;
   memories[userId].session.stateData = {
     ...(memories[userId].session.stateData || {}),
@@ -127,8 +135,15 @@ function setUserState(userId, state, data = {}) {
   saveJSON(MEMORY_FILE, memories);
 }
 
+/** Begin a new form without data left over from an earlier one. */
+function startUserState(userId, state, data = {}) {
+  clearUserState(userId);
+  setUserState(userId, state, data);
+}
+
 function clearUserState(userId) {
-  if (memories[userId] && memories[userId].session) {
+  const session = memories[userId]?.session;
+  if (session && (session.state !== STATE_IDLE || Object.keys(session.stateData || {}).length > 0)) {
     memories[userId].session.state = STATE_IDLE;
     memories[userId].session.stateData = {};
     saveJSON(MEMORY_FILE, memories);
@@ -175,6 +190,7 @@ module.exports = {
   getAllMemories,
   getUserState,
   setUserState,
+  startUserState,
   clearUserState,
   getLastIntent,
   setLastIntent,
