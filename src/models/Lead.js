@@ -14,7 +14,23 @@ const LeadSchema = new mongoose.Schema(
     },
     customerName: {
       type: String,
-      default: "Valued Client"
+      default: "Customer"
+    },
+    username: {
+      type: String,
+      default: null
+    },
+    serviceId: {
+      type: String,
+      default: null
+    },
+    lang: {
+      type: String,
+      default: "english"
+    },
+    replies: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: []
     },
     serviceType: {
       type: String,

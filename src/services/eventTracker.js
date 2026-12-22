@@ -1,47 +1,32 @@
-const logger = require("../utils/logger");
 const { logUserMessage, logSystemEvent, logError } = require("./actionLogService");
 const {
   notifyNewUser,
   notifyLanguageSelection,
   notifyUserAction,
-  notifyCommand,
   notifyError,
   notifySystem,
   notifyBotReply,
 } = require("./adminNotifier");
-const { isAdmin } = require("./adminNotifier");
-const { isNewUser } = require("./userService");
+const { isStaff } = require("./rbacService");
 
 let startupTime = Date.now();
 let messageCount = 0;
 let commandCount = 0;
 let errorCount = 0;
 
-function trackMessage(msg, language) {
+function trackMessage(msg, language, isFirstMessage = false) {
   const userId = msg.from?.id;
   const userName = msg.from?.first_name || "unknown";
   const username = msg.from?.username || "";
-  const text = msg.text || "non-text";
-  const isCmd = text.startsWith("/");
+  const text = msg.text || msg.caption || "[non-text message]";
+  const type = text.startsWith("/") ? "command" : "message";
 
   messageCount++;
-  const type = isCmd ? "command" : "message";
-
+  if (type === "command") commandCount++;
   logUserMessage(userId, userName, username, text, type, language);
 
-  if (isNewUser(userId)) {
-    notifyNewUser(userId, userName, username, msg.from?.language_code);
-  }
-
-  if (isCmd) {
-    commandCount++;
-    const parts = text.split(" ");
-    notifyCommand(userId, userName, username, parts[0], parts.slice(1).join(" ") || "none");
-  }
-
-  if (!isAdmin(userId)) {
-    notifyUserAction(userId, userName, username, text, type, language);
-  }
+  if (isFirstMessage) notifyNewUser(userId, userName, username, msg.from?.language_code);
+  if (!isStaff(userId)) notifyUserAction(userId, userName, username, text, type, language);
 }
 
 function trackLanguageSelection(userId, userName, language) {
@@ -49,7 +34,7 @@ function trackLanguageSelection(userId, userName, language) {
 }
 
 function trackBotReply(userId, userName, userText, botReply) {
-  notifyBotReply(userId, userName, userText, botReply);
+  if (!isStaff(userId)) notifyBotReply(userId, userName, userText, botReply);
 }
 
 function trackError(source, userId, errMessage) {

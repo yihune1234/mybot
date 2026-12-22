@@ -1,17 +1,12 @@
-const { loadJSON, saveJSON } = require("../utils/dataStore");
+const { createCollection } = require("./contentStore");
 const logger = require("../utils/logger");
 const { SERVICES_FILE } = require("../utils/constants");
+const { DEFAULT_SERVICES } = require("../config/companyDefaults");
 
-let serviceCache = null;
-
-function loadServices() {
-  serviceCache = loadJSON(SERVICES_FILE, []);
-  return serviceCache;
-}
+const store = createCollection("services", SERVICES_FILE, DEFAULT_SERVICES);
 
 function getAllServices() {
-  if (!serviceCache) loadServices();
-  return serviceCache;
+  return store.get();
 }
 
 function getActiveServices() {
@@ -23,10 +18,9 @@ function getServiceById(serviceId) {
 }
 
 function saveServices(services) {
-  serviceCache = services;
-  saveJSON(SERVICES_FILE, serviceCache);
+  store.set(services);
   logger.info("Services catalog saved.");
-  return serviceCache;
+  return services;
 }
 
 function updateService(serviceId, updates) {
@@ -45,7 +39,9 @@ function toggleServiceStatus(serviceId) {
   return updateService(serviceId, { isActive: !service.isActive });
 }
 
+/** Set the starting price. Pass null to show the service as "price on request". */
 function updateServicePrice(serviceId, newPrice) {
+  if (newPrice === null || newPrice === "") return updateService(serviceId, { startingPrice: null });
   const price = parseFloat(newPrice);
   if (isNaN(price) || price < 0) return null;
   return updateService(serviceId, { startingPrice: price });
@@ -59,11 +55,11 @@ function addService(serviceData) {
     category: serviceData.category || "General",
     description: serviceData.description || "",
     features: serviceData.features || [],
-    pricingModel: serviceData.pricingModel || "fixed",
-    startingPrice: parseFloat(serviceData.startingPrice) || 0,
+    pricingModel: serviceData.pricingModel || "quote",
+    startingPrice: parseFloat(serviceData.startingPrice) || null,
     currency: serviceData.currency || "USD",
-    estimatedDays: parseInt(serviceData.estimatedDays, 10) || 7,
-    isActive: true,
+    estimatedDays: parseInt(serviceData.estimatedDays, 10) || null,
+    isActive: serviceData.isActive !== false,
     isFeatured: false,
   };
   services.push(newService);

@@ -6,7 +6,7 @@
     "build": "echo 'Build complete'",
     "start": "node bot.js",
     "dev": "nodemon bot.js",
-    "test": "node test_ariiti_customization.js && node test_milestone1.js && node test_verify_feature.js"
+    "test": "node test_ariiti_customization.js && node test_milestone1.js && node test_verify_feature.js && node test_bot_flows.js && node test_ai_service.js && node test_database_sync.js && node test_startup.js"
   },
   "nodemonConfig": {
     "ignore": [
@@ -24,7 +24,10 @@
   ],
   "author": "",
   "license": "ISC",
-  "description": "Advanced human-like Telegram bot with memory, NLU, weather, reminders, admin controls, and more",
+  "description": "Official Telegram bot of Ariiti Tech: company information, services, projects, announcements and customer support",
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "@google/genai": "^3.0.0",
     "axios": "^1.6.7",

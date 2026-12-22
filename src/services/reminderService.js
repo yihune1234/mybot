@@ -1,17 +1,19 @@
 const logger = require("../utils/logger");
+const { escapeHTML } = require("../utils/helpers");
+const { ui } = require("./i18nService");
 const { REMINDER_MAX_MS } = require("../utils/constants");
 
 let reminders = {};
 let reminderCounter = 0;
 
-function setReminder(userId, chatId, delayMs, text, bot) {
+function setReminder(userId, chatId, delayMs, text, bot, lang = "english") {
   if (delayMs > REMINDER_MAX_MS) return null;
 
   const id = ++reminderCounter;
   const timeout = setTimeout(async () => {
     try {
-      await bot.sendMessage(chatId, `⏰ *Reminder!*\n${text}`, {
-        parse_mode: "Markdown",
+      await bot.sendMessage(chatId, `<b>${ui("cmd.reminder", lang)}</b>\n${escapeHTML(text)}`, {
+        parse_mode: "HTML",
       });
       logger.info(`Reminder #${id} fired for user ${userId}: ${text}`);
     } catch (err) {

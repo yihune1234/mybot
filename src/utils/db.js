@@ -3,11 +3,29 @@ const logger = require("./logger");
 
 let isDbConnected = false;
 let reconnectTimer = null;
+let isClosing = false;
+
+/** Bring local files and MongoDB together. Runs after every (re)connect. */
+async function syncAll() {
+  // Loaded here because these services depend on this module.
+  const { importLegacyConfig } = require("../services/businessConfigService");
+  const { syncCollectionsWithDB } = require("../services/contentStore");
+  const { syncLeadsWithDB } = require("../services/leadService");
+  const { restoreUsersFromDB } = require("../services/userService");
+
+  for (const step of [importLegacyConfig, syncCollectionsWithDB, syncLeadsWithDB, restoreUsersFromDB]) {
+    try {
+      await step();
+    } catch (err) {
+      logger.warn(`Database sync step ${step.name} failed: ${err.message}`);
+    }
+  }
+}
 
 async function connectDB() {
   const uri = process.env.MONGO_URI;
   if (!uri) {
-    logger.warn("MONGO_URI not defined in environment. Running in resilient local JSON storage mode.");
+    logger.warn("MONGO_URI is not set. Content is stored in local files only.");
     isDbConnected = false;
     return false;
   }
@@ -20,20 +38,13 @@ async function connectDB() {
       socketTimeoutMS: 45000,
     });
     isDbConnected = true;
-    logger.info("✅ MongoDB connected successfully for client leads & user persistence.");
+    logger.info("MongoDB connected.");
 
-    // Sync any pending leads and load business contacts from MongoDB
-    try {
-      const { syncPendingLeadsToDB } = require("../services/leadService");
-      syncPendingLeadsToDB();
-      const { syncConfigWithDB } = require("../services/businessConfigService");
-      syncConfigWithDB();
-    } catch (_) {}
-
+    await syncAll();
     return true;
   } catch (err) {
     isDbConnected = false;
-    logger.warn(`⚠️ MongoDB initial connect: ${err.message}. Operating in resilient local JSON fallback mode.`);
+    logger.warn(`MongoDB connection failed: ${err.message}. Using local files and retrying in the background.`);
 
     // Schedule automatic background reconnect retry
     if (!reconnectTimer) {
@@ -50,6 +61,7 @@ async function connectDB() {
 
 mongoose.connection.on("disconnected", () => {
   isDbConnected = false;
+  if (isClosing) return;
   logger.warn("MongoDB disconnected. Falling back to local storage.");
   if (!reconnectTimer) {
     reconnectTimer = setTimeout(() => {
@@ -62,12 +74,7 @@ mongoose.connection.on("disconnected", () => {
 mongoose.connection.on("reconnected", () => {
   isDbConnected = true;
   logger.info("MongoDB reconnected.");
-  try {
-    const { syncPendingLeadsToDB } = require("../services/leadService");
-    syncPendingLeadsToDB();
-    const { syncConfigWithDB } = require("../services/businessConfigService");
-    syncConfigWithDB();
-  } catch (_) {}
+  syncAll();
 });
 
 function isConnected() {
@@ -75,6 +82,7 @@ function isConnected() {
 }
 
 async function disconnectDB() {
+  isClosing = true;
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;

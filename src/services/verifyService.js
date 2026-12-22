@@ -5,6 +5,7 @@
 
 const ExifReader = require("exifreader");
 const logger = require("../utils/logger");
+const { escapeHTML } = require("../utils/helpers");
 
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 
@@ -222,29 +223,29 @@ async function verifyMediaBuffer(buffer, options = {}) {
 
   if (synthId.hasSynthID) {
     verdict = "SYNTHID_VERIFIED_AI";
-    confidence = "High";
-    summary = `Verified AI-generated media tagged with Google SynthID (${synthId.model}).`;
+    confidence = "Medium";
+    summary = `The file contains text markers that refer to Google AI generation (${synthId.model}).`;
   } else if (c2pa && c2pa.hasC2PA) {
     if (c2pa.digitalSourceType?.includes("trainedAlgorithmicMedia") || c2pa.claimGenerator?.toLowerCase().includes("firefly") || c2pa.claimGenerator?.toLowerCase().includes("dall")) {
       verdict = "C2PA_VERIFIED_AI";
-      confidence = "High";
-      summary = `Cryptographically certified AI generation via C2PA standard (${c2pa.claimGenerator || "AI Generator"}).`;
+      confidence = "Medium";
+      summary = `The file contains C2PA data that describes AI generation (${c2pa.claimGenerator || "AI generator"}). The signature was not checked.`;
     } else if (c2pa.digitalSourceType?.includes("digitalCapture") || c2pa.claimGenerator?.toLowerCase().includes("leica") || c2pa.claimGenerator?.toLowerCase().includes("truepic")) {
       verdict = "C2PA_VERIFIED_AUTHENTIC";
-      confidence = "High";
-      summary = `Cryptographically certified camera provenance via C2PA standard (${c2pa.signingOrg || c2pa.claimGenerator}).`;
+      confidence = "Medium";
+      summary = `The file contains C2PA data that describes a camera capture (${c2pa.signingOrg || c2pa.claimGenerator || "unknown source"}). The signature was not checked.`;
     } else {
       verdict = "C2PA_VERIFIED";
-      confidence = "High";
-      summary = `Valid C2PA Content Credentials found signed by ${c2pa.signingOrg || c2pa.claimGenerator || "Trusted Authority"}.`;
+      confidence = "Medium";
+      summary = `The file contains C2PA data from ${c2pa.signingOrg || c2pa.claimGenerator || "an unnamed source"}. The signature was not checked.`;
     }
   } else if (meta.detectedAITool) {
     verdict = "METADATA_AI_DETECTED";
-    confidence = "Medium-High";
+    confidence = "Medium";
     summary = `Metadata markers indicate generation or editing by ${meta.detectedAITool.name}.`;
   } else if (meta.cameraMake || meta.cameraModel) {
     verdict = "CAMERA_METADATA_FOUND";
-    confidence = "Medium";
+    confidence = "Low";
     summary = `Hardware camera metadata detected (${meta.cameraMake || ""} ${meta.cameraModel || ""}). No AI signatures found.`;
   } else {
     verdict = "INCONCLUSIVE_NO_SIGNALS";
@@ -284,102 +285,63 @@ async function verifyMediaBuffer(buffer, options = {}) {
   };
 }
 
-/**
- * Format user-facing verification report in Markdown
- */
+/** Build the customer report as Telegram HTML. */
 function formatVerificationReport(data, lang = "english") {
-  const isOr = lang === "oromo";
+  const pick = (en, om, am) => ({ oromo: om, amharic: am })[lang] || en;
+  const { verdict, confidence, summary, c2pa, synthId, metadata, fileSizeKB, fileName, isDocument } = data;
 
-  const { verdict, confidence, c2pa, synthId, metadata, fileSizeKB, fileName, isDocument } = data;
+  const titles = {
+    SYNTHID_VERIFIED_AI: pick("AI Generation Markers Found", "MIIDIYAA AI'N UUMAME (Mallattoon Argameera)", "በAI የተፈጠረ መሆኑን የሚያሳዩ ምልክቶች ተገኝተዋል"),
+    C2PA_VERIFIED_AI: pick("AI Generation Markers Found", "MIIDIYAA AI'N UUMAME (Mallattoon Argameera)", "በAI የተፈጠረ መሆኑን የሚያሳዩ ምልክቶች ተገኝተዋል"),
+    C2PA_VERIFIED_AUTHENTIC: pick("Camera Origin Data Found", "Ragaan Madda Kaameraa Argameera", "የካሜራ ምንጭ መረጃ ተገኝቷል"),
+    C2PA_VERIFIED: pick("Content Credentials Found", "Content Credentials Argameera", "Content Credentials ተገኝቷል"),
+    METADATA_AI_DETECTED: pick("AI Tool Marker Found", "Mallattoon Meeshaa AI Argameera", "የAI መሣሪያ ምልክት ተገኝቷል"),
+    CAMERA_METADATA_FOUND: pick("Camera Details Found", "Ragaan Kaameraa Argameera", "የካሜራ መረጃ ተገኝቷል"),
+  };
+  const title = titles[verdict] || pick("No Origin Information Found", "Ragaan Maddaa Hin Argamne", "የምንጭ መረጃ አልተገኘም");
 
-  let statusEmoji = "🔍";
-  let statusTitle = "Media Verification Report";
-
-  if (verdict === "SYNTHID_VERIFIED_AI" || verdict === "C2PA_VERIFIED_AI") {
-    statusEmoji = "🤖";
-    statusTitle = isOr ? "MIIDIYAA AI'N UUMAME (Mirkanaa'e)" : "AI-GENERATED MEDIA (Verified)";
-  } else if (verdict === "C2PA_VERIFIED_AUTHENTIC") {
-    statusEmoji = "🛡️";
-    statusTitle = isOr ? "ORIGINAL MIRKANAA'E (C2PA)" : "PROVENANCE VERIFIED (C2PA)";
-  } else if (verdict === "METADATA_AI_DETECTED") {
-    statusEmoji = "⚠️";
-    statusTitle = isOr ? "MALLATTOON AI ARGAMEERA" : "AI TOOL SIGNATURE DETECTED";
-  } else if (verdict === "CAMERA_METADATA_FOUND") {
-    statusEmoji = "📷";
-    statusTitle = isOr ? "RAGAAN KAAMERAA ARGAMEERA" : "HARDWARE CAMERA CAPTURE DETECTED";
-  } else {
-    statusEmoji = "❓";
-    statusTitle = isOr ? "RAGAAN MIRKANAA'U HIN ARGAMNE" : "NO VERIFIABLE SIGNALS DETECTED";
-  }
-
+  const row = (label, value) => (value ? `${label}: ${escapeHTML(value)}\n` : "");
   let text =
-    `${statusEmoji} *${statusTitle}*\n\n` +
-    `📁 *${isOr ? "Faayila:" : "File:"}* \`${fileName}\` (${fileSizeKB} KB)\n` +
-    `🎯 *${isOr ? "Murtoo:" : "Verdict:"}* ${data.summary}\n` +
-    `📊 *${isOr ? "Sadarkaa Amanamummaa:" : "Confidence Level:"}* ${confidence}\n\n`;
+    `<b>${title}</b>\n\n` +
+    row(pick("File", "Faayila", "ፋይል"), `${fileName} (${fileSizeKB} KB)`) +
+    // The explanation exists in English only. The other languages rely on the title and details.
+    row("Result", lang === "english" ? summary : "") +
+    row(pick("Confidence", "Sadarkaa amanamummaa", "የእርግጠኝነት ደረጃ"), confidence);
 
-  // C2PA Section
-  text += `🛡 *C2PA Content Credentials:*\n`;
+  text += `\n<b>C2PA Content Credentials</b>\n`;
   if (c2pa.hasC2PA) {
-    text += `  • *Status:* ✅ ${isOr ? "Mallattoon Dijitaalaa Argameera" : "Active Manifest Found"}\n`;
-    if (c2pa.claimGenerator) text += `  • *${isOr ? "Meeshaa Uume:" : "Claim Generator:"}* \`${c2pa.claimGenerator}\`\n`;
-    if (c2pa.signingOrg) text += `  • *${isOr ? "Dhaabbata Mallatteesse:" : "Signing Organization:"}* \`${c2pa.signingOrg}\`\n`;
-    if (c2pa.digitalSourceType) text += `  • *${isOr ? "Madda Dijitaalaa:" : "Digital Source:"}* \`${c2pa.digitalSourceType}\`\n`;
-    if (c2pa.actions && c2pa.actions.length > 0) {
-      const actionsFormatted = c2pa.actions.map(a => `\`${a}\``).join(", ");
-      text += `  • *${isOr ? "Tarkaanfiiwwan Hojjataman:" : "Processing History:"}* ${actionsFormatted}\n`;
-    }
+    text += row(pick("Created with", "Meeshaa", "የተሠራበት መሣሪያ"), c2pa.claimGenerator);
+    text += row(pick("Named organization", "Dhaabbata maqaa isaa ibsame", "የተጠቀሰው ድርጅት"), c2pa.signingOrg);
+    text += row(pick("Source type", "Gosa maddaa", "የምንጭ ዓይነት"), c2pa.digitalSourceType);
+    text += row(pick("Recorded steps", "Tarkaanfiiwwan galmaa'an", "የተመዘገቡ እርምጃዎች"), (c2pa.actions || []).join(", "));
   } else {
-    text += `  • *Status:* ❌ ${isOr ? "Manifestiin C2PA hin argamne" : "No C2PA manifest found"}\n`;
-  }
-  text += `\n`;
-
-  // SynthID Section
-  text += `🧬 *Google SynthID Watermark:*\n`;
-  if (synthId.hasSynthID) {
-    text += `  • *Status:* ✅ ${isOr ? "Mallattoon SynthID Argameera" : "SynthID Detected"}\n`;
-    text += `  • *Model:* \`${synthId.model}\`\n`;
-    text += `  • *Provider:* \`${synthId.provider}\`\n`;
-    text += `  • *Signal:* ${synthId.detectionMethod}\n`;
-  } else {
-    text += `  • *Status:* ❌ ${isOr ? "Mallattoon SynthID hin argamne" : "No SynthID watermarks detected"}\n`;
-  }
-  text += `\n`;
-
-  // Camera / Hardware EXIF Section
-  if (metadata.cameraMake || metadata.cameraModel || metadata.software || metadata.detectedAITool) {
-    text += `📸 *${isOr ? "Ragaa Metadata & Meeshaa:" : "Metadata & Device Origins:"}*\n`;
-    if (metadata.cameraMake || metadata.cameraModel) {
-      text += `  • *Camera:* \`${metadata.cameraMake || ""} ${metadata.cameraModel || ""}\`\n`;
-    }
-    if (metadata.detectedAITool) {
-      text += `  • *AI Tool Signature:* \`${metadata.detectedAITool}\`\n`;
-    }
-    if (metadata.software) {
-      text += `  • *Software/Editor:* \`${metadata.software}\`\n`;
-    }
-    if (metadata.dateCreated) {
-      text += `  • *Timestamp:* \`${metadata.dateCreated}\`\n`;
-    }
-    text += `\n`;
+    text += `${pick("Not found", "Hin argamne", "አልተገኘም")}\n`;
   }
 
-  // Telegram Compression Notice if Inconclusive
+  text += `\n<b>Google SynthID / Google AI</b>\n`;
+  text += synthId.hasSynthID ? row("Model", synthId.model) : `${pick("No text marker found", "Mallattoon hin argamne", "ምልክት አልተገኘም")}\n`;
+
+  const camera = [metadata.cameraMake, metadata.cameraModel].filter(Boolean).join(" ");
+  const details =
+    row(pick("Camera", "Kaameraa", "ካሜራ"), camera) +
+    row(pick("AI tool", "Meeshaa AI", "የAI መሣሪያ"), metadata.detectedAITool) +
+    row(pick("Software", "Sooftiweerii", "ሶፍትዌር"), metadata.software) +
+    row(pick("Date", "Guyyaa", "ቀን"), metadata.dateCreated);
+  if (details) text += `\n<b>${pick("File details", "Bal'ina faayilaa", "የፋይል ዝርዝር")}</b>\n${details}`;
+
   if (!isDocument && verdict === "INCONCLUSIVE_NO_SIGNALS") {
-    text +=
-      `💡 *${isOr ? "Hubachiisa:" : "Tip:"}*\n` +
-      `_${isOr
-        ? "Telegram ergaawwan suuraa idilee yemmuu ergan metadata fi mallattoolee c2pa ni haqa. Mirkaneessa qulqullina olaanaaf, faayilicha akka 'File / Document' tti ergaa."
-        : "Standard Telegram photo uploads strip cryptographic EXIF/C2PA metadata. For the highest verification accuracy, send or forward the image as an uncompressed 'File / Document'."}_\n\n`;
+    text += `\n${pick(
+      "Telegram removes origin information from ordinary photos. Send the image as a file for a fuller check.",
+      "Telegram suuraa idilee irraa odeeffannoo maddaa ni haqa. Qorannoo guutuuf suuraa akka faayilaatti ergaa.",
+      "ቴሌግራም ከተራ ፎቶዎች ላይ የምንጭ መረጃን ያስወግዳል። ለተሟላ ምርመራ ምስሉን እንደ ፋይል ይላኩ።"
+    )}\n`;
   }
 
-  // Mandatory Standard Disclaimer
-  text +=
-    `⚖️ *${isOr ? "Hubachiisa Seeraa:" : "Disclaimer:"}*\n` +
-    `_${isOr
-      ? "Mirkaneessi dijitaalaa kun mallattoolee amanamummaa qorachuuf gargaara. Ragaan C2PA fi SynthID madda fi seenaa jijjiiramaa agarsiisu, garuu yeroo hunda madda amansiisaa biroo waliin mirkaneeffachuun barbaachisaadha."
-      : "Digital provenance and metadata analysis provide verification signals to assess authenticity. Cryptographic credentials confirm recorded origin and processing steps, but users should always consider corroborating evidence and trusted sources."}_`;
-
+  text += `\n<b>${pick("Disclaimer:", "Hubachiisa Seeraa:", "ማሳሰቢያ:")}</b> ${pick(
+    "This check reads information stored in the file. It does not validate digital signatures, and the information can be edited or removed. A result without markers does not prove that an image is authentic.",
+    "Qorannoon kun odeeffannoo faayila keessa jiru dubbisa. Mallattoo dijitaalaa hin mirkaneessu; odeeffannichis jijjiiramuu ykn haqamuu danda'a. Mallattoon dhabamuun suuraan dhugaa ta'uu isaa hin mirkaneessu.",
+    "ይህ ምርመራ በፋይሉ ውስጥ የተቀመጠውን መረጃ ያነባል። የዲጂታል ፊርማን አያረጋግጥም፤ መረጃውም ሊቀየር ወይም ሊወገድ ይችላል። ምልክት አለመገኘቱ ምስሉ እውነተኛ መሆኑን አያረጋግጥም።"
+  )}`;
   return text;
 }
 

@@ -1,7 +1,12 @@
+const crypto = require("crypto");
 const logger = require("./logger");
-const { getActiveServices, getAllCategories, getServicesByCategory } = require("../services/serviceCatalogService");
+const { escapeHTML, richText, stripHTML, isHttpUrl } = require("./helpers");
+const { ui, getLangCode } = require("../services/i18nService");
+const { getActiveServices, getServicesByCategory, getServiceById } = require("../services/serviceCatalogService");
 const { getActiveProducts, getProductById } = require("../services/productCatalogService");
-const { getActivePortfolio } = require("../services/portfolioService");
+const { getActivePortfolio, getPortfolioById } = require("../services/portfolioService");
+const { getFounders, getActiveTeam } = require("../services/teamService");
+const { getPublishedAnnouncements, getAnnouncementById } = require("../services/announcementService");
 const {
   getConfig,
   getWelcomeMessage,
@@ -10,739 +15,516 @@ const {
   getMenuVisibility,
 } = require("../services/businessConfigService");
 
-function getWelcomeText(lang = "english", firstName = "Valued Client") {
-  const config = getConfig();
-  const c = config.company || {};
-  const brandName = c.name || "Ariiti Tech";
-  const normalizedLang = (lang || "english").toLowerCase();
+/**
+ * Customer screens. Each screen has a text function and a keyboard function.
+ * All text is Telegram HTML; stored values are escaped before they are used.
+ */
 
-  const customMsg = getWelcomeMessage(normalizedLang);
-  if (customMsg) {
-    return customMsg.replace(/Valued Client/g, firstName);
-  }
+const TELEGRAM_TEXT_LIMIT = 4096;
+const ANNOUNCEMENTS_PER_PAGE = 8;
 
-  if (normalizedLang === "oromo" || normalizedLang === "om") {
-    return (
-      `🌟 *BAGA GARA ${brandName.toUpperCase()} NAGAYAN DHUFTAN*\n` +
-      `_${c.positioning || "Hiriyaa Teeknoolojii Daldalaa fi Furmaata Dijitaalaa"}_\n\n` +
-      `Baga nagaan dhuftan, *${firstName}*! _"${c.brandMessage || "Daldala fooyya'aaf furmaata dijitaalaa ijaarra."}"_\n\n` +
-      `${c.description || "Ariiti Tech misoonsa software, oomishaalee dijitaalaa, e-commerce, fi sirnaalee automation daldalaa dhiheessa."}\n\n` +
-      `💡 *Har'a maal ilaaluu barbaaddu?* Qabduuwwan armaan gadii fayyadamaa:`
-    );
-  }
+const CORE_CATEGORIES = {
+  software: "Software Development",
+  ecommerce: "E-commerce Solutions",
+  automation: "Business Automation",
+  innovation: "Digital Innovation",
+};
 
-  if (normalizedLang === "amharic" || normalizedLang === "am") {
-    return (
-      `🌟 *ወደ ${brandName.toUpperCase()} እንኳን በደህና መጡ*\n` +
-      `_${c.positioning || "የቢዝነስ ቴክኖሎጂ አጋር እና የዲጂታል መፍትሄዎች አቅራቢ"}_\n\n` +
-      `እንኳን ደህና መጡ፣ *${firstName}*! _"${c.brandMessage || "ለተሻለ ንግድ ዘመናዊ ዲጂታል መፍትሄዎችን መገንባት።"}"_\n\n` +
-      `${c.description || "አሪቲ ቴክ የሶፍትዌር ልማት፣ የዲጂታል ምርቶች፣ የኢ-ኮሜርስ እና የቢዝነስ አውቶሜሽን ሲስተሞችን ያቀርባል።"}\n\n` +
-      `💡 *ዛሬ ምን ማሰስ ይፈልጋሉ?* ከታች ያሉትን አማራጮች ይጠቀሙ፦`
-    );
-  }
+const button = (text, callback_data) => ({ text, callback_data });
+const linkButton = (text, url) => ({ text, url });
+const mainMenuButton = (lang) => button(ui("nav.main_menu", lang), "main_menu");
+const heading = (text) => `<b>${escapeHTML(text)}</b>`;
+const isVisible = (section) => getMenuVisibility()[section] !== false;
 
-  return (
-    `🌟 *WELCOME TO ${brandName.toUpperCase()}*\n` +
-    `_${c.positioning || "Business Technology Partner & Digital Solutions Provider"}_\n\n` +
-    `Welcome, *${firstName}*! _"${c.brandMessage || "Building digital solutions for better businesses."}"_\n\n` +
-    `${c.description || "Ariiti Tech provides software development, digital products, e-commerce solutions, and business automation systems to help businesses and individuals improve their operations through technology."}\n\n` +
-    `💡 *How can we empower your business today?* Use the interactive menu below:`
-  );
+/** Put buttons in rows of two. */
+function inPairs(buttons) {
+  const rows = [];
+  for (let i = 0; i < buttons.length; i += 2) rows.push(buttons.slice(i, i + 2));
+  return rows;
 }
 
-function getMainMenuKeyboard(lang = "english", isAdminUser = false) {
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-  const vis = getMenuVisibility();
+/** A company text in the user's language. English is stored without a suffix. */
+function companyText(field, lang) {
+  const company = getConfig().company;
+  const suffix = { om: "Or", am: "Am" }[getLangCode(lang)] || "";
+  return company[`${field}${suffix}`] || company[field] || "";
+}
 
-  const labels = {
-    services: isOr ? "💻 Tajaajila Keenya" : isAm ? "💻 አገልግሎቶቻችን" : "💻 Our Services",
-    products: isOr ? "📦 Oomishaalee Keenya" : isAm ? "📦 ምርቶቻችን" : "📦 Our Products",
-    portfolio: isOr ? "🚀 Poortfolioo Keenya" : isAm ? "🚀 የቀደሙ ስራዎች (Portfolio)" : "🚀 Our Portfolio",
-    about: isOr ? "🏢 Waa'ee Ariiti Tech" : isAm ? "🏢 ስለ አሪቲ ቴክ" : "🏢 About Ariiti Tech",
-    request_service: isOr ? "📝 Tajaajila Gaafadhu" : isAm ? "📝 አገልግሎት / ዋጋ ይጠይቁ" : "📝 Request a Service",
-    contact: isOr ? "📞 Nu Quunnamaa" : isAm ? "📞 አግኙን (Contact Us)" : "📞 Contact Us",
-    channels: isOr ? "📢 Chaanaloota Hordofaa" : isAm ? "📢 ቻናሎቻችንን ይከተሉ" : "📢 Follow Our Channels",
-    languages: isOr ? "🌐 Qindaa'ina Afaanii" : isAm ? "🌐 የቋንቋ ቅንብሮች" : "🌐 Language Settings",
-  };
+// ----------------------------------------------------
+// Home and language
+// ----------------------------------------------------
+function getWelcomeText(lang = "english", firstName = "") {
+  // Welcome messages may contain {{name}}; older ones used "Valued Client".
+  const text = getWelcomeMessage(lang).replace(/\{\{name\}\}|Valued Client/g, () => firstName);
+  return richText(text);
+}
 
-  const rows = [];
+function getMainMenuKeyboard(lang = "english", isStaffUser = false) {
+  const sections = [
+    [null, "nav.home", "main_menu"],
+    ["about", "nav.about", "view_about"],
+    ["services", "nav.services", "view_services"],
+    ["portfolio", "nav.projects", "view_portfolio"],
+    ["team", "nav.team", "view_team"],
+    ["contact", "nav.contact", "view_contact"],
+    ["support", "nav.support", "view_support"],
+    ["announcements", "nav.announcements", "view_announcements"],
+  ];
+  const rows = inPairs(
+    sections
+      .filter(([section]) => section === null || isVisible(section))
+      .map(([, label, action]) => button(ui(label, lang), action))
+  );
+  if (isVisible("languages")) rows.push([button("Language / Afaan / ቋንቋ", "switch_lang")]);
+  if (isStaffUser) rows.push([button("Admin Panel", "admin_nav_main")]);
+  return { inline_keyboard: rows };
+}
 
-  // Row 1: Services & Products
-  const row1 = [];
-  if (vis.services !== false) row1.push({ text: labels.services, callback_data: "view_services" });
-  if (vis.products !== false) row1.push({ text: labels.products, callback_data: "view_products" });
-  if (row1.length > 0) rows.push(row1);
+function getLanguagePromptText(lang = "english", withIntro = false) {
+  const inAllLanguages = (key) => ["english", "oromo", "amharic"].map((l) => ui(key, l)).join("\n");
+  if (!withIntro) return inAllLanguages("language.prompt");
+  return `${heading(getConfig().company.name)}\n\n${inAllLanguages("language.intro")}\n\n${inAllLanguages("language.prompt")}`;
+}
 
-  // Row 2: Portfolio & About
-  const row2 = [];
-  if (vis.portfolio !== false) row2.push({ text: labels.portfolio, callback_data: "view_portfolio" });
-  if (vis.about !== false) row2.push({ text: labels.about, callback_data: "view_about" });
-  if (row2.length > 0) rows.push(row2);
-
-  // Row 3: Request a Service & Contact
-  const row3 = [];
-  if (vis.request_service !== false) row3.push({ text: labels.request_service, callback_data: "start_quote" });
-  if (vis.contact !== false) row3.push({ text: labels.contact, callback_data: "view_contact" });
-  if (row3.length > 0) rows.push(row3);
-
-  // Row 4: Channels & Media Verification
-  const row4 = [];
-  row4.push({ text: isOr ? "🔍 Miidiyaa Mirkaneessi (C2PA)" : isAm ? "🔍 ሚዲያ አረጋግጥ (C2PA)" : "🔍 Verify Media (C2PA)", callback_data: "verify_media_prompt" });
-  if (vis.channels !== false) row4.push({ text: labels.channels, callback_data: "view_channels" });
-  if (row4.length > 0) rows.push(row4);
-
-  // Row 5: Language Settings
-  const row5 = [];
-  if (vis.languages !== false) row5.push({ text: labels.languages, callback_data: "switch_lang" });
-  if (row5.length > 0) rows.push(row5);
-
-  // Optional Row 5: AI Media Verification (Preserved feature, configurable via menuVisibility)
-  if (vis.verify_media === true) {
-    rows.push([
-      {
-        text: isOr ? "🔍 Miidiyaa Mirkaneessi (C2PA)" : isAm ? "🔍 ሚዲያ አረጋግጥ (C2PA)" : "🔍 Verify Media (C2PA)",
-        callback_data: "verify_media_prompt",
-      },
-    ]);
-  }
-
-  // Admin Control Panel (Only visible to verified Admins)
-  if (isAdminUser) {
-    rows.push([
-      { text: "⚙️ Admin Control Panel", callback_data: "admin_nav_main" },
-    ]);
-  }
-
+function getLanguagesKeyboard(lang = "english", withMainMenu = true) {
+  const rows = [
+    [button("English", "lang_switch_english"), button("Afaan Oromoo", "lang_switch_oromo")],
+    [button("አማርኛ", "lang_switch_amharic")],
+  ];
+  if (withMainMenu) rows.push([mainMenuButton(lang)]);
   return { inline_keyboard: rows };
 }
 
 // ----------------------------------------------------
-// 1. SERVICES VIEW
+// About and team
 // ----------------------------------------------------
-function getServicesText(lang = "english", selectedCategory = null) {
-  const config = getConfig();
-  const c = config.company || {};
-  const brandName = c.name || "Ariiti Tech";
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-
-  const services = getActiveServices();
-  if (!services || services.length === 0) {
-    if (isOr) return `💻 *TAJAAJILOOTA ${brandName.toUpperCase()}*\n\n_Yeroo ammaa tajaajilli tarreeffame hin jiru. Maaloo tajaajila addaa qopheessuuf garee keenya quunnamaa._`;
-    if (isAm) return `💻 *የ${brandName.toUpperCase()} አገልግሎቶች*\n\n_በአሁኑ ሰዓት የተዘረዘረ አገልግሎት የለም። ልዩ የሶፍትዌር ፍላጎት ካለዎት እባክዎ ቡድናችንን ያነጋግሩ።_`;
-    return `💻 *${brandName.toUpperCase()} SERVICES*\n\n_No services are currently listed. Please contact our engineering team directly for custom solutions._`;
-  }
-
-  if (selectedCategory) {
-    const filtered = services.filter((s) => s.category.toLowerCase() === selectedCategory.toLowerCase());
-    if (filtered.length === 0) {
-      if (isOr) return `💻 *${selectedCategory.toUpperCase()}*\n\n_Gosa kana keessatti tajaajilli dhihaate hin jiru._`;
-      if (isAm) return `💻 *${selectedCategory.toUpperCase()}*\n\n_በዚህ ምድብ ውስጥ የተዘረዘረ አገልግሎት የለም።_`;
-      return `💻 *${selectedCategory.toUpperCase()}*\n\n_No active services found in this category._`;
-    }
-
-    let text = `💻 *${selectedCategory.toUpperCase()} SERVICES*\n\n`;
-    text += isOr
-      ? `Tajaajila armaan gadii filachuun odeeffannoo dabalataa argadhaa ykn ajajaa:\n\n`
-      : isAm
-      ? `ከታች ካሉት አገልግሎቶች በመምረጥ ተጨማሪ መረጃ ያግኙ ወይም ያዝዙ፦\n\n`
-      : `Explore our specialized solutions below or tap to request a build:\n\n`;
-
-    for (const s of filtered) {
-      text += `• *${s.name}*\n  _${s.description}_\n`;
-      if (s.features && s.features.length > 0) {
-        text += `  ✨ ${(s.features.slice(0, 3)).join(" • ")}\n`;
-      }
-      text += `  💰 From $${s.startingPrice} ${s.currency} | Est. ${s.estimatedDays} days\n\n`;
-    }
-    return text;
-  }
-
-  // General Categories Overview
-  if (isOr) {
-    return (
-      `💻 *TAJAAJILOOTA ${brandName.toUpperCase()}*\n\n` +
-      `Ariiti Tech gosa tajaajila 4 gurguddoo irratti fuulleffata:\n\n` +
-      `1️⃣ *Software Development*\n` +
-      `   Website, Web Apps, Mobile Apps, fi Sirnaalee Software addaa.\n\n` +
-      `2️⃣ *E-commerce Solutions*\n` +
-      `   Suuqii toora intarneetaa, Platformiiwwan Marketplace, fi Digital Commerce.\n\n` +
-      `3️⃣ *Business Automation*\n` +
-      `   Sirna POS, Hordoffii Qabeenyaa (Inventory), Kaffaltii fi Billing.\n\n` +
-      `4️⃣ *Digital Innovation*\n` +
-      `   Wal-qabsiisa Sirnaa (System Integrations), fi Furmaata Dijitaalaa Haaraa.\n\n` +
-      `_Tajaajila bal'inaan ilaaluuf gosa armaan gadii filadhaa:_`
-    );
-  }
-
-  if (isAm) {
-    return (
-      `💻 *የ${brandName.toUpperCase()} አገልግሎቶች*\n\n` +
-      `አሪቲ ቴክ በ4 ዋና ዋና የቴክኖሎጂ ዘርፎች ላይ ያተኮረ አገልግሎት ይሰጣል፦\n\n` +
-      `1️⃣ *Software Development (የሶፍትዌር ልማት)*\n` +
-      `   ዘመናዊ ዌብሳይት፣ የዌብ መተግበሪያዎች፣ የሞባይል አፖች እና ብጁ የሶፍትዌር ሲስተሞች።\n\n` +
-      `2️⃣ *E-commerce Solutions (የኢ-ኮሜርስ መፍትሄዎች)*\n` +
-      `   የኦንላይን መደብሮች፣ የገበያ መድረኮች (Marketplaces) እና የዲጂታል ግብይት ሲስተሞች።\n\n` +
-      `3️⃣ *Business Automation (የቢዝነስ አውቶሜሽን)*\n` +
-      `   የPOS ሲስተሞች፣ የእቃ ክምችት ቁጥጥር (Inventory)፣ የክፍያ እና ቢሊንግ ሲስተሞች።\n\n` +
-      `4️⃣ *Digital Innovation (ዲጂታል ፈጠራ)*\n` +
-      `   የሲስተሞች ውህደት (System Integrations) እና ብጁ የዲጂታል መፍትሄዎች።\n\n` +
-      `_ዝርዝር መረጃ ለማየት ከታች ያሉትን ምድቦች ይጫኑ፦_`
-    );
-  }
-
-  return (
-    `💻 *${brandName.toUpperCase()} SERVICES*\n\n` +
-    `Ariiti Tech provides high-impact digital solutions organized across 4 key disciplines:\n\n` +
-    `1️⃣ *Software Development*\n` +
-    `   Website development, Web applications, Mobile apps, Custom software systems.\n\n` +
-    `2️⃣ *E-commerce Solutions*\n` +
-    `   Online stores, Marketplace platforms, Digital commerce solutions.\n\n` +
-    `3️⃣ *Business Automation*\n` +
-    `   POS systems, Inventory management, Billing and management systems, Process automation.\n\n` +
-    `4️⃣ *Digital Innovation*\n` +
-    `   System integrations, Digital transformation, Custom digital solutions.\n\n` +
-    `_Select a category below to explore individual solutions, features, and pricing:_`
-  );
+function getLeadershipText(lang) {
+  const founders = getFounders()
+    .map((founder) => `<b>${escapeHTML(founder.name)}</b>\n${escapeHTML(founder.role)}`)
+    .join("\n\n");
+  return `${heading(ui("about.leadership", lang))}\n\n${founders}\n\n${ui("about.leadership_note", lang)}`;
 }
 
-function getServicesKeyboard(lang = "english", selectedCategory = null) {
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-
-  if (selectedCategory) {
-    const services = getServicesByCategory(selectedCategory);
-    const rows = [];
-    for (const s of services) {
-      rows.push([
-        { text: `🔹 ${s.name} (From $${s.startingPrice})`, callback_data: `srv_view_${s.id}` },
-      ]);
-    }
-    rows.push([
-      { text: isOr ? "📝 Tajaajila Kana Ajaji" : isAm ? "📝 ይህን አገልግሎት ይጠይቁ" : "📝 Request This Service", callback_data: "start_quote" },
-      { text: isOr ? "⬅️ Gosa Tajaajilaatti" : isAm ? "⬅️ ወደ ምድቦች ተመለስ" : "⬅️ Back to Categories", callback_data: "view_services" },
-    ]);
-    rows.push([
-      { text: isOr ? "🏠 Fuula Duraa" : isAm ? "🏠 ዋና ማውጫ" : "🏠 Main Menu", callback_data: "main_menu" },
-    ]);
-    return { inline_keyboard: rows };
-  }
-
-  // Categories Selection Menu
-  return {
-    inline_keyboard: [
-      [
-        { text: "🖥 Software Development", callback_data: "srv_cat_software" },
-        { text: "🛍 E-commerce Solutions", callback_data: "srv_cat_ecommerce" },
-      ],
-      [
-        { text: "⚙️ Business Automation", callback_data: "srv_cat_automation" },
-        { text: "💡 Digital Innovation", callback_data: "srv_cat_innovation" },
-      ],
-      [
-        { text: isOr ? "📝 Tajaajila Gaafadhu" : isAm ? "📝 አገልግሎት / ዋጋ ይጠይቁ" : "📝 Request a Service", callback_data: "start_quote" },
-        { text: isOr ? "⬅️ Fuula Duraa" : isAm ? "⬅️ ወደ ዋና ማውጫ" : "⬅️ Back to Main Menu", callback_data: "main_menu" },
-      ],
-    ],
-  };
-}
-
-// ----------------------------------------------------
-// 2. PRODUCTS VIEW
-// ----------------------------------------------------
-function getProductsText(lang = "english") {
-  const config = getConfig();
-  const c = config.company || {};
-  const brandName = c.name || "Ariiti Tech";
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-
-  const products = getActiveProducts();
-  if (!products || products.length === 0) {
-    if (isOr) return `📦 *OOMISHAALEE ${brandName.toUpperCase()}*\n\n_Yeroo ammaa oomishni qophaa'e hin jiru. Pirojektii dhuunfaa qopheessuuf nu quunnamaa!_`;
-    if (isAm) return `📦 *የ${brandName.toUpperCase()} ምርቶች*\n\n_በአሁኑ ሰዓት የተዘረዘረ ምርት የለም። ለተለየ የሶፍትዌር ፍላጎት ቡድናችንን ያነጋግሩ!_`;
-    return `📦 *${brandName.toUpperCase()} DIGITAL PRODUCTS*\n\n_No ready-made products are currently listed. Please contact us to build a custom solution for your business!_`;
-  }
-
-  let text = isOr
-    ? `📦 *OOMISHAALEE DIJITAALAA ${brandName.toUpperCase()}*\n\n` +
-      `Oomishaalee qophaa'oo daldala keessan saffisiisan daawwadhaa:\n\n`
-    : isAm
-    ? `📦 *የ${brandName.toUpperCase()} ዝግጁ የዲጂታል ምርቶች*\n\n` +
-      `ለንግድዎ ዝግጁ የሆኑ ዘመናዊ የዲጂታል ምርቶቻችንን ይመልከቱ፦\n\n`
-    : `📦 *${brandName.toUpperCase()} DIGITAL PRODUCTS*\n\n` +
-      `Explore our ready-to-deploy software products and platforms designed for immediate business impact:\n\n`;
-
-  for (const p of products) {
-    text += `🔹 *${p.name}* (${p.category})\n`;
-    text += `   _${p.description}_\n`;
-    if (p.features && p.features.length > 0) {
-      text += `   ✨ ${(p.features.slice(0, 2)).join(" • ")}\n`;
-    }
-    text += `   🏷 *Pricing:* ${p.pricing}\n\n`;
-  }
-
-  text += isOr
-    ? `_Demo daawwachuuf ykn oomisha bitachuuf qabduuwwan armaan gadii fayyadamaa:_`
-    : isAm
-    ? `_ምርቶቹን ለመሞከር ወይም ለመግዛት ከታች ያሉትን አማራጮች ይጠቀሙ፦_`
-    : `_Select a product below for details, live demos, or order intake:_`;
-
-  return text;
-}
-
-function getProductsKeyboard(lang = "english") {
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-
-  const products = getActiveProducts();
-  const rows = [];
-
-  for (const p of products) {
-    rows.push([
-      { text: `📦 ${p.name}`, callback_data: `prod_view_${p.id}` },
-    ]);
-  }
-
-  rows.push([
-    { text: isOr ? "📝 Oomisha / Tajaajila Ajaji" : isAm ? "📝 ምርት / አገልግሎት ይዘዙ" : "📝 Order a Product", callback_data: "start_quote" },
-    { text: isOr ? "⬅️ Fuula Duraa" : isAm ? "⬅️ ወደ ዋና ማውጫ" : "⬅️ Back to Main Menu", callback_data: "main_menu" },
-  ]);
-
-  return { inline_keyboard: rows };
-}
-
-// ----------------------------------------------------
-// 3. PORTFOLIO VIEW
-// ----------------------------------------------------
-function getPortfolioText(lang = "english") {
-  const config = getConfig();
-  const c = config.company || {};
-  const brandName = c.name || "Ariiti Tech";
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-
-  const portfolio = getActivePortfolio();
-  if (!portfolio || portfolio.length === 0) {
-    if (isOr) return `🚀 *POORTFOLIOO ${brandName.toUpperCase()}*\n\n_Poortfolioon keenya yeroo ammaa haaromfamaa jira. Fakkeenya hojii keenyaa ilaaluuf nu quunnamaa._`;
-    if (isAm) return `🚀 *የ${brandName.toUpperCase()} የቀደሙ ስራዎች*\n\n_ፖርትፎሊዮአችን በአሁኑ ሰዓት በመታደስ ላይ ነው። የቀደሙ ስራዎቻችንን ናሙና ለመመልከት እባክዎ ያነጋግሩን።_`;
-    return `🚀 *${brandName.toUpperCase()} PORTFOLIO & SHOWCASE*\n\n_Our portfolio is currently being updated with recent client deployments. Please contact us directly to explore custom project demos._`;
-  }
-
-  let text = isOr
-    ? `🚀 *POORTFOLIOO FI HOJIILEEN ${brandName.toUpperCase()}*\n\n` +
-      `Pirojektiiwwan fi sirnaalee dhiheenya kana milkaa'inaan ijaarru:\n\n`
-    : isAm
-    ? `🚀 *የ${brandName.toUpperCase()} የቀደሙ ስራዎች እና ውጤቶች*\n\n` +
-      `በቅርቡ በተሳካ ሁኔታ የገነባናቸው ዘመናዊ ሲስተሞች እና ፕላትፎርሞች፦\n\n`
-    : `🚀 *${brandName.toUpperCase()} PORTFOLIO & PROVEN WORK*\n\n` +
-      `Explore our recent enterprise platforms, e-commerce engines, and business automation solutions:\n\n`;
-
-  for (const item of portfolio) {
-    text += `🌟 *${item.title}*\n`;
-    text += `   📁 Category: _${item.category}_\n`;
-    text += `   📝 ${item.description}\n`;
-    text += `   🛠 Tech: \`${item.techStack}\`\n\n`;
-  }
-
-  text += isOr
-    ? `_Demos kallattiin daawwachuuf hidhata armaan gadii fayyadamaa:_`
-    : isAm
-    ? `_የቀጥታ ማሳያዎችን ለመመልከት ከታች ያሉትን ሊንኮች ይጠቀሙ፦_`
-    : `_Select showcase links below or request an estimate for your custom build:_`;
-
-  return text;
-}
-
-function getPortfolioKeyboard(lang = "english") {
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-
-  return {
-    inline_keyboard: [
-      [
-        { text: "🌐 Live Web Showcase", url: "https://myportfolio-1-01m7.onrender.com/" },
-        { text: "💻 GitHub Repositories", url: "https://github.com/yihune1234" },
-      ],
-      [
-        { text: isOr ? "📝 Gatii Gaafadhu" : isAm ? "📝 የዋጋ ግምት ይጠይቁ" : "📝 Request a Quote", callback_data: "start_quote" },
-        { text: isOr ? "⬅️ Fuula Duraa" : isAm ? "⬅️ ወደ ዋና ማውጫ" : "⬅️ Back to Main Menu", callback_data: "main_menu" },
-      ],
-    ],
-  };
-}
-
-// ----------------------------------------------------
-// 4. ABOUT ARIITI TECH VIEW
-// ----------------------------------------------------
 function getAboutText(lang = "english") {
-  const config = getConfig();
-  const c = config.company || {};
-  const brandName = c.name || "Ariiti Tech";
-  const legalName = c.legalName || "Ariiti Technologies PLC";
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
+  const company = getConfig().company;
+  const parts = [`${heading(ui("about.title", lang, { company: company.name }))}`];
+  if (company.brandMessage) parts.push(`<i>${escapeHTML(company.brandMessage)}</i>`);
 
-  if (isOr) {
-    const aboutOr = c.aboutOr || `*${legalName}* hiriyaa teeknoolojii daldalaa fi dhiheessaa furmaata dijitaalaati.`;
-    return (
-      `🏢 *WAA'EE ${brandName.toUpperCase()}*\n\n` +
-      `📌 *Madda Daldalaa:* ${c.positioning || "Hiriyaa Teeknoolojii Daldalaa"}\n` +
-      `💡 *Ergaa Brand:* _"${c.brandMessage || "Daldala fooyya'aaf furmaata dijitaalaa ijaarra."}"_\n\n` +
-      `${aboutOr}\n\n` +
-      `📍 *Bakka:* ${c.location || "Addis Ababa, Ethiopia"}\n` +
-      `⏰ *Sa'aatii Hojii:* ${c.operatingHours || "Mon-Fri 8:30 AM - 5:30 PM EAT"}\n` +
-      `🌐 *Website:* ${c.website || "https://ariiti.com"}\n\n` +
-      `✨ *Fuulleffannoo Ijoo:* Software Development • E-commerce Solutions • Business Automation • Digital Innovation`
-    );
+  for (const [label, field] of [["background", "about"], ["vision", "vision"], ["mission", "mission"]]) {
+    const text = companyText(field, lang);
+    if (text) parts.push(`${heading(ui(`about.${label}`, lang))}\n${richText(text)}`);
   }
 
-  if (isAm) {
-    const aboutAm = c.aboutAm || `*${legalName}* አስተማማኝ የቢዝነስ ቴክኖሎጂ አጋር እና የዲጂታል መፍትሄዎች አቅራቢ ድርጅት ነው።`;
-    return (
-      `🏢 *ስለ ${brandName.toUpperCase()}*\n\n` +
-      `📌 *የስራ ዘርፍ:* ${c.positioning || "የቢዝነስ ቴክኖሎጂ አጋር እና የዲጂታል መፍትሄዎች አቅራቢ"}\n` +
-      `💡 *የኩባንያው መሪ ቃል:* _"${c.brandMessage || "ለተሻለ ንግድ ዘመናዊ ዲጂታል መፍትሄዎችን መገንባት።"}"_\n\n` +
-      `${aboutAm}\n\n` +
-      `📍 *ዋና መሥሪያ ቤት:* ${c.location || "አዲስ አበባ፣ ኢትዮጵያ"}\n` +
-      `⏰ *የስራ ሰዓት:* ${c.operatingHours || "ሰኞ-አርብ ከጠዋቱ 2:30 - ከሰዓት 11:30"}\n` +
-      `🌐 *ድህረ ገጽ:* ${c.website || "https://ariiti.com"}\n\n` +
-      `✨ *ዋና ዋና የትኩረት መስኮች:* የሶፍትዌር ልማት • የኢ-ኮሜርስ መድረኮች • የቢዝነስ አውቶሜሽን • ዲጂታል ፈጠራ`
-    );
+  const values = companyText("values", lang).split("\n").map((value) => value.trim()).filter(Boolean);
+  if (values.length) {
+    parts.push(`${heading(ui("about.values", lang))}\n${values.map((value) => `- ${escapeHTML(value)}`).join("\n")}`);
   }
-
-  const aboutEn = c.about || `*${legalName}* is a premier business technology partner and digital solutions provider.`;
-  return (
-    `🏢 *ABOUT ${brandName.toUpperCase()}*\n\n` +
-    `📌 *Positioning:* ${c.positioning || "Business Technology Partner & Digital Solutions Provider"}\n` +
-    `💡 *Brand Message:* _"${c.brandMessage || "Building digital solutions for better businesses."}"_\n\n` +
-    `${aboutEn}\n\n` +
-    `📍 *Headquarters:* ${c.location || "Addis Ababa, Ethiopia"}\n` +
-    `⏰ *Operating Hours:* ${c.operatingHours || "Mon-Fri 8:30 AM - 5:30 PM EAT"}\n` +
-    `🌐 *Website:* ${c.website || "https://ariiti.com"}\n\n` +
-    `✨ *Core Solutions:* Software Development • E-commerce Solutions • Business Automation • Digital Innovation`
-  );
+  parts.push(getLeadershipText(lang));
+  return parts.join("\n\n");
 }
 
 function getAboutKeyboard(lang = "english") {
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-
   return {
     inline_keyboard: [
-      [
-        { text: isOr ? "💻 Tajaajila Keenya" : isAm ? "💻 አገልግሎቶቻችን" : "💻 Our Services", callback_data: "view_services" },
-        { text: isOr ? "📦 Oomishaalee Keenya" : isAm ? "📦 ምርቶቻችን" : "📦 Our Products", callback_data: "view_products" },
-      ],
-      [
-        { text: isOr ? "📞 Nu Quunnamaa" : isAm ? "📞 አግኙን" : "📞 Contact Us", callback_data: "view_contact" },
-        { text: isOr ? "⬅️ Fuula Duraa" : isAm ? "⬅️ ወደ ዋና ማውጫ" : "⬅️ Back to Main Menu", callback_data: "main_menu" },
-      ],
+      [button(ui("nav.team", lang), "view_team"), button(ui("nav.services", lang), "view_services")],
+      [button(ui("nav.contact", lang), "view_contact"), mainMenuButton(lang)],
+    ],
+  };
+}
+
+function getTeamText(lang = "english") {
+  let text = `${heading(ui("team.title", lang))}\n\n${getLeadershipText(lang)}`;
+  const members = getActiveTeam();
+  if (members.length) {
+    const list = members.map((member) => {
+      const bio = member.bio ? `\n${escapeHTML(member.bio)}` : "";
+      return `<b>${escapeHTML(member.name)}</b>\n${escapeHTML(member.role)}${bio}`;
+    });
+    text += `\n\n${heading(ui("team.members", lang))}\n\n${list.join("\n\n")}`;
+  }
+  return text;
+}
+
+function getTeamKeyboard(lang = "english") {
+  return {
+    inline_keyboard: [
+      [button(ui("nav.about", lang), "view_about"), button(ui("nav.contact", lang), "view_contact")],
+      [mainMenuButton(lang)],
     ],
   };
 }
 
 // ----------------------------------------------------
-// 5. CONTACT US VIEW
+// Services
 // ----------------------------------------------------
+/** Callback for a category. Categories added by administrators use a short hash. */
+function categoryAction(category) {
+  const core = Object.keys(CORE_CATEGORIES).find((key) => CORE_CATEGORIES[key] === category);
+  if (core) return `srv_cat_${core}`;
+  return `srv_cat_h${crypto.createHash("sha256").update(category).digest("hex").slice(0, 10)}`;
+}
+
+function getActiveCategories() {
+  const present = [...new Set(getActiveServices().map((service) => service.category).filter(Boolean))];
+  const core = Object.values(CORE_CATEGORIES).filter((category) => present.includes(category));
+  return [...core, ...present.filter((category) => !core.includes(category))];
+}
+
+function resolveCategory(action) {
+  return getActiveCategories().find((category) => categoryAction(category) === action) || null;
+}
+
+function categoryLabel(category, lang) {
+  const core = Object.keys(CORE_CATEGORIES).find((key) => CORE_CATEGORIES[key] === category);
+  return core ? ui(`category.${core}`, lang) : category;
+}
+
+function formatPrice(service, lang) {
+  if (!service.startingPrice) return ui("label.price_on_request", lang);
+  return `${Number(service.startingPrice).toLocaleString("en-US")} ${service.currency || "USD"}`;
+}
+
+function getServicesText(lang = "english", selectedCategory = null) {
+  if (selectedCategory) {
+    const lines = getServicesByCategory(selectedCategory)
+      .map((service) => `<b>${escapeHTML(service.name)}</b>\n${escapeHTML(service.description)}`);
+    const body = lines.length ? `${lines.join("\n\n")}\n\n${ui("services.category_intro", lang)}` : ui("services.empty", lang);
+    return `${heading(categoryLabel(selectedCategory, lang))}\n\n${body}`;
+  }
+
+  const categories = getActiveCategories();
+  if (!categories.length) return `${heading(ui("services.title", lang))}\n\n${ui("services.empty", lang)}`;
+  const overview = categories.map((category) => {
+    const names = getServicesByCategory(category).map((service) => escapeHTML(service.name)).join(", ");
+    return `<b>${escapeHTML(categoryLabel(category, lang))}</b>\n${names}`;
+  });
+  return `${heading(ui("services.title", lang))}\n\n${ui("services.intro", lang)}\n\n${overview.join("\n\n")}`;
+}
+
+function getServicesKeyboard(lang = "english", selectedCategory = null) {
+  const rows = [];
+  if (selectedCategory) {
+    for (const service of getServicesByCategory(selectedCategory)) {
+      rows.push([button(service.name, `srv_view_${service.id}`)]);
+    }
+    rows.push([button(ui("services.all", lang), "view_services"), mainMenuButton(lang)]);
+    return { inline_keyboard: rows };
+  }
+
+  rows.push(...inPairs(getActiveCategories().map((c) => button(categoryLabel(c, lang), categoryAction(c)))));
+  if (isVisible("products") && getActiveProducts().length) rows.push([button(ui("nav.products", lang), "view_products")]);
+  if (isVisible("request_service")) rows.push([button(ui("nav.request_service", lang), "start_quote")]);
+  rows.push([mainMenuButton(lang)]);
+  return { inline_keyboard: rows };
+}
+
+function featureList(features, lang) {
+  if (!features || !features.length) return "";
+  return `\n\n${heading(ui("label.features", lang))}\n${features.map((f) => `- ${escapeHTML(f)}`).join("\n")}`;
+}
+
+function getServiceDetail(serviceId, lang = "english") {
+  const service = getServiceById(serviceId);
+  if (!service || service.isActive === false) return null;
+
+  let text = `${heading(service.name)}\n${escapeHTML(categoryLabel(service.category, lang))}\n\n${escapeHTML(service.description)}`;
+  text += featureList(service.features, lang);
+  text += `\n\n${heading(ui("label.price", lang))}: ${escapeHTML(formatPrice(service, lang))}`;
+  if (service.estimatedDays) {
+    text += `\n${heading(ui("label.timeline", lang))}: ${ui("label.days", lang, { count: service.estimatedDays })}`;
+  }
+
+  const rows = [];
+  if (isVisible("request_service")) rows.push([button(ui("services.request_this", lang), `quote_service_${service.id}`)]);
+  rows.push([button(ui("nav.back", lang), categoryAction(service.category)), mainMenuButton(lang)]);
+  return { text, keyboard: { inline_keyboard: rows } };
+}
+
+// ----------------------------------------------------
+// Products
+// ----------------------------------------------------
+function getProductsText(lang = "english") {
+  const products = getActiveProducts();
+  if (!products.length) return `${heading(ui("products.title", lang))}\n\n${ui("products.empty", lang)}`;
+  const list = products.map((product) => `<b>${escapeHTML(product.name)}</b>\n${escapeHTML(product.description)}`);
+  return `${heading(ui("products.title", lang))}\n\n${ui("products.intro", lang)}\n\n${list.join("\n\n")}`;
+}
+
+function getProductsKeyboard(lang = "english") {
+  const rows = getActiveProducts().map((product) => [button(product.name, `prod_view_${product.id}`)]);
+  if (isVisible("request_service")) rows.push([button(ui("nav.request_service", lang), "start_quote")]);
+  rows.push([button(ui("nav.services", lang), "view_services"), mainMenuButton(lang)]);
+  return { inline_keyboard: rows };
+}
+
+function getProductDetail(productId, lang = "english") {
+  const product = getProductById(productId);
+  if (!product || product.isActive === false) return null;
+
+  let text = `${heading(product.name)}\n${escapeHTML(product.category)}\n\n${escapeHTML(product.description)}`;
+  text += featureList(product.features, lang);
+  text += `\n\n${heading(ui("label.pricing", lang))}: ${escapeHTML(product.pricing || ui("label.price_on_request", lang))}`;
+
+  const rows = [];
+  if (isHttpUrl(product.demoUrl)) rows.push([linkButton(ui("products.view", lang), product.demoUrl)]);
+  if (isVisible("request_service")) rows.push([button(ui("products.order", lang), `quote_service_${product.id}`)]);
+  rows.push([button(ui("products.all", lang), "view_products"), mainMenuButton(lang)]);
+  return { text, keyboard: { inline_keyboard: rows } };
+}
+
+// ----------------------------------------------------
+// Projects
+// ----------------------------------------------------
+function getPortfolioText(lang = "english") {
+  const projects = getActivePortfolio();
+  if (!projects.length) return `${heading(ui("projects.title", lang))}\n\n${ui("projects.empty", lang)}`;
+  const list = projects.map((project) => `<b>${escapeHTML(project.title)}</b>\n${escapeHTML(project.category)}`);
+  return `${heading(ui("projects.title", lang))}\n\n${ui("projects.intro", lang)}\n\n${list.join("\n\n")}`;
+}
+
+function getPortfolioKeyboard(lang = "english") {
+  const rows = getActivePortfolio().map((project) => [button(project.title, `port_view_${project.id}`)]);
+  if (isVisible("request_service")) rows.push([button(ui("nav.request_service", lang), "start_quote")]);
+  rows.push([mainMenuButton(lang)]);
+  return { inline_keyboard: rows };
+}
+
+function getProjectDetail(projectId, lang = "english") {
+  const project = getPortfolioById(projectId);
+  if (!project || project.isActive === false) return null;
+
+  let text = `${heading(project.title)}\n${escapeHTML(project.category)}\n\n${escapeHTML(project.description)}`;
+  if (project.techStack) text += `\n\n${heading(ui("label.technology", lang))}: ${escapeHTML(project.techStack)}`;
+
+  const links = [];
+  if (isHttpUrl(project.liveUrl)) links.push(linkButton(ui("projects.visit", lang), project.liveUrl));
+  if (isHttpUrl(project.githubUrl)) links.push(linkButton(ui("projects.source", lang), project.githubUrl));
+  const rows = links.length ? [links] : [];
+  rows.push([button(ui("projects.all", lang), "view_portfolio"), mainMenuButton(lang)]);
+  return { text, keyboard: { inline_keyboard: rows } };
+}
+
+// ----------------------------------------------------
+// Contact and channels
+// ----------------------------------------------------
+/** "@name" or a t.me link as a full URL. Empty when it is neither. */
+function telegramUrl(handle) {
+  const match = String(handle || "").trim().match(/^(?:@|(?:https?:\/\/)?t\.me\/)?([A-Za-z][A-Za-z0-9_]{3,31})$/);
+  return match ? `https://t.me/${match[1]}` : "";
+}
+
 function getContactText(lang = "english") {
-  const config = getConfig();
-  const c = config.company || {};
-  const brandName = c.name || "Ariiti Tech";
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-
-  if (isOr) {
-    return (
-      `📞 *NU QUUNNAMAA — ${brandName.toUpperCase()}*\n\n` +
-      `Pirojektii haaraa mari'achuuf ykn yaada qabdaniif bilisa ta'aatii nu quunnamaa:\n\n` +
-      `📱 *Telegram:* ${c.telegramContact || c.telegram || "@Yihun2bel"}\n` +
-      `✉️ *Email:* ${c.email || "contact@ariititech.com"}\n` +
-      `📞 *Bilbila:* ${c.phone || "+251987414282"}\n` +
-      `🌐 *Website:* ${c.website || "https://ariiti.com"}\n` +
-      `📍 *Bakka:* ${c.location || "Addis Ababa, Ethiopia"}\n` +
-      `⏰ *Sa'aatii Hojii:* ${c.operatingHours || "Mon-Fri 8:30 AM - 5:30 PM EAT"}\n\n` +
-      `_Kallattiin Telegram irratti nuuf barreessaa ykn gatii tilmaamaa gaafadhaa:_`
-    );
-  }
-
-  if (isAm) {
-    return (
-      `📞 *ያግኙን — ${brandName.toUpperCase()}*\n\n` +
-      `ስለ አዲስ ፕሮጀክት ለመወያየት ወይም ማንኛውንም ጥያቄ ለመጠየቅ በማንኛውም ጊዜ ያግኙን፦\n\n` +
-      `📱 *ቴሌግራም:* ${c.telegramContact || c.telegram || "@Yihun2bel"}\n` +
-      `✉️ *ኢሜይል:* ${c.email || "contact@ariititech.com"}\n` +
-      `📞 *ስልክ:* ${c.phone || "+251987414282"}\n` +
-      `🌐 *ድህረ ገጽ:* ${c.website || "https://ariiti.com"}\n` +
-      `📍 *አድራሻ:* ${c.location || "አዲስ አበባ፣ ኢትዮጵያ"}\n` +
-      `⏰ *የስራ ሰዓት:* ${c.operatingHours || "ሰኞ-አርብ ከጠዋቱ 2:30 - ከሰዓት 11:30"}\n\n` +
-      `_በቴሌግራም በቀጥታ መልእክት ይላኩ ወይም የፕሮጀክት ዋጋ ግምት ይጠይቁ፦_`
-    );
-  }
-
-  return (
-    `📞 *CONTACT US — ${brandName.toUpperCase()}*\n\n` +
-    `Have a project or partnership in mind? Feel free to reach out to our team directly:\n\n` +
-    `📱 *Telegram:* ${c.telegramContact || c.telegram || "@Yihun2bel"}\n` +
-    `✉️ *Email:* ${c.email || "contact@ariititech.com"}\n` +
-    `📞 *Phone:* ${c.phone || "+251987414282"}\n` +
-    `🌐 *Website:* ${c.website || "https://ariiti.com"}\n` +
-    `📍 *Headquarters:* ${c.location || "Addis Ababa, Ethiopia"}\n` +
-    `⏰ *Operating Hours:* ${c.operatingHours || "Mon-Fri 8:30 AM - 5:30 PM EAT"}\n\n` +
-    `_Message our engineering team directly or submit a project quotation request below:_`
-  );
+  const company = getConfig().company;
+  const lines = [
+    ["phone", company.phone],
+    ["email", company.email],
+    ["telegram", company.telegramContact],
+    ["channel", company.telegram],
+    ["website", company.website],
+    ["location", company.location],
+    ["hours", company.operatingHours],
+  ]
+    .filter(([, value]) => value)
+    .map(([label, value]) => `<b>${ui(`contact.${label}`, lang)}:</b> ${escapeHTML(value)}`);
+  return `${heading(ui("contact.title", lang))}\n\n${ui("contact.intro", lang)}\n\n${lines.join("\n")}`;
 }
 
 function getContactKeyboard(lang = "english") {
-  const config = getConfig();
-  const c = config.company || {};
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-  const tgHandle = (c.telegramContact || c.telegram || "@Yihun2bel").replace(/^@/, "");
+  const company = getConfig().company;
+  const links = [];
+  const chatUrl = telegramUrl(company.telegramContact);
+  if (chatUrl) links.push(linkButton(ui("contact.message", lang), chatUrl));
+  if (isHttpUrl(company.website)) links.push(linkButton(ui("contact.website", lang), company.website));
 
-  return {
-    inline_keyboard: [
-      [
-        { text: `💬 Message on Telegram`, url: `https://t.me/${tgHandle}` },
-        { text: "🌐 Visit Website", url: c.website || "https://ariiti.com" },
-      ],
-      [
-        { text: isOr ? "📝 Tajaajila Gaafadhu" : isAm ? "📝 አገልግሎት / ዋጋ ይጠይቁ" : "📝 Request a Service", callback_data: "start_quote" },
-        { text: isOr ? "⬅️ Fuula Duraa" : isAm ? "⬅️ ወደ ዋና ማውጫ" : "⬅️ Back to Main Menu", callback_data: "main_menu" },
-      ],
-    ],
-  };
+  const rows = links.length ? [links] : [];
+  const actions = [];
+  if (isVisible("support")) actions.push(button(ui("nav.support", lang), "view_support"));
+  if (isVisible("request_service")) actions.push(button(ui("nav.request_service", lang), "start_quote"));
+  if (actions.length) rows.push(actions);
+  const last = isVisible("channels") ? [button(ui("nav.channels", lang), "view_channels")] : [];
+  rows.push([...last, mainMenuButton(lang)]);
+  return { inline_keyboard: rows };
 }
 
-// ----------------------------------------------------
-// 6. FOLLOW OUR CHANNELS VIEW
-// ----------------------------------------------------
 function getChannelsText(lang = "english") {
-  const config = getConfig();
-  const c = config.company || {};
-  const brandName = c.name || "Ariiti Tech";
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-
-  if (isOr) {
-    return (
-      `📢 *CHAANALOOTA FI SOCIAL MEDIA ${brandName.toUpperCase()}*\n\n` +
-      `Odeeffannoo teeknoolojii haaraa, pirojektiiwwan, fi fooyya'iinsa daldalaa argachuuf chaanaloota keenya hordofaa:\n\n` +
-      `• Telegram Channels & Updates\n` +
-      `• LinkedIn, GitHub, fi Media Platforms\n\n` +
-      `_Hidhata armaan gadii filachuun nutti dabalamaa:_`
-    );
-  }
-
-  if (isAm) {
-    return (
-      `📢 *የ${brandName.toUpperCase()} ይፋዊ ቻናሎች እና ማህበራዊ ሚዲያዎች*\n\n` +
-      `አዳዲስ የቴክኖሎጂ ዜናዎች፣ የምርት ማሻሻያዎች እና የዲጂታል መፍትሄዎችን ለመከታተል ቻናሎቻችንን ይቀላቀሉ፦\n\n` +
-      `• የቴሌግራም ቻናሎች እና ዜናዎች\n` +
-      `• LinkedIn, GitHub እና ሌሎች መድረኮች\n\n` +
-      `_ከታች ያሉትን ሊንኮች በመጠቀም ይቀላቀሉን፦_`
-    );
-  }
-
-  return (
-    `📢 *FOLLOW ARIITI TECH CHANNELS*\n\n` +
-    `Stay connected with Ariiti Tech for our latest digital product releases, software insights, tech articles, and enterprise case studies:\n\n` +
-    `• Official Telegram Announcements\n` +
-    `• Software Repositories & Engineering Showcase\n` +
-    `• Professional Social Networks\n\n` +
-    `_Tap any channel below to join our community:_`
-  );
+  return `${heading(ui("channels.title", lang))}\n\n${ui("channels.intro", lang)}`;
 }
 
 function getChannelsKeyboard(lang = "english") {
-  const channels = getChannelLinks();
-  const socials = getSocialLinks();
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-
-  const rows = [];
-
-  for (const ch of channels) {
-    rows.push([{ text: `${ch.icon || "📢"} ${ch.name}`, url: ch.url }]);
-  }
-
-  const socialRow = [];
-  for (const s of socials) {
-    socialRow.push({ text: `${s.icon || "🔗"} ${s.name}`, url: s.url });
-    if (socialRow.length === 2) {
-      rows.push([...socialRow]);
-      socialRow.length = 0;
-    }
-  }
-  if (socialRow.length > 0) rows.push(socialRow);
-
-  rows.push([
-    { text: isOr ? "⬅️ Fuula Duraa" : isAm ? "⬅️ ወደ ዋና ማውጫ" : "⬅️ Back to Main Menu", callback_data: "main_menu" },
-  ]);
-
+  const toButton = (link) => linkButton(link.icon ? `${link.icon} ${link.name}` : link.name, link.url);
+  const rows = getChannelLinks().filter((link) => isHttpUrl(link.url)).map((link) => [toButton(link)]);
+  rows.push(...inPairs(getSocialLinks().filter((link) => isHttpUrl(link.url)).map(toButton)));
+  rows.push([mainMenuButton(lang)]);
   return { inline_keyboard: rows };
 }
 
 // ----------------------------------------------------
-// 7. LANGUAGE SELECTION VIEW
+// Announcements
 // ----------------------------------------------------
-function getLanguagesKeyboard(lang = "english") {
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
+function announcementDate(item) {
+  return item.publishedAt ? String(item.publishedAt).slice(0, 10) : "";
+}
 
-  return {
-    inline_keyboard: [
-      [
-        { text: "English 🇺🇸", callback_data: "lang_switch_english" },
-        { text: "Afaan Oromoo 🇪🇹", callback_data: "lang_switch_oromo" },
-      ],
-      [
-        { text: "አማርኛ (Amharic) 🇪🇹", callback_data: "lang_switch_amharic" },
-      ],
-      [
-        { text: isOr ? "⬅️ Fuula Duraa" : isAm ? "⬅️ ወደ ዋና ማውጫ" : "⬅️ Back to Main Menu", callback_data: "main_menu" },
-      ],
-    ],
-  };
+function getAnnouncementsText(lang = "english") {
+  const body = getPublishedAnnouncements().length ? ui("ann.intro", lang) : ui("ann.empty", lang);
+  return `${heading(ui("ann.title", lang))}\n\n${body}`;
+}
+
+function getAnnouncementsKeyboard(lang = "english", page = 0) {
+  const items = getPublishedAnnouncements();
+  const lastPage = Math.max(0, Math.ceil(items.length / ANNOUNCEMENTS_PER_PAGE) - 1);
+  const current = Math.min(Math.max(0, page), lastPage);
+  const start = current * ANNOUNCEMENTS_PER_PAGE;
+
+  const rows = items.slice(start, start + ANNOUNCEMENTS_PER_PAGE).map((item) => {
+    const type = ui(`ann.type_${item.type}`, lang);
+    return [button(`${type}: ${item.title}`, `ann_view_${item.id}`)];
+  });
+  const paging = [];
+  if (current > 0) paging.push(button(ui("nav.previous", lang), `ann_page_${current - 1}`));
+  if (current < lastPage) paging.push(button(ui("nav.next", lang), `ann_page_${current + 1}`));
+  if (paging.length) rows.push(paging);
+
+  const channelUrl = telegramUrl(getConfig().company.telegram);
+  if (channelUrl) rows.push([linkButton(ui("contact.channel", lang), channelUrl)]);
+  rows.push([mainMenuButton(lang)]);
+  return { inline_keyboard: rows };
+}
+
+function formatAnnouncement(item, lang) {
+  const meta = [ui(`ann.type_${item.type}`, lang), announcementDate(item)].filter(Boolean).join(" - ");
+  return `${heading(item.title)}\n${meta}\n\n${richText(item.body)}`;
+}
+
+function getAnnouncementDetail(announcementId, lang = "english") {
+  const item = getAnnouncementById(announcementId);
+  if (!item || !item.isActive) return null;
+  const rows = [];
+  if (isHttpUrl(item.link)) rows.push([linkButton(ui("ann.open_link", lang), item.link)]);
+  rows.push([button(ui("ann.all", lang), "view_announcements"), mainMenuButton(lang)]);
+  return { text: formatAnnouncement(item, lang), keyboard: { inline_keyboard: rows } };
 }
 
 // ----------------------------------------------------
-// 8. REQUEST A SERVICE / QUOTE WIZARD
+// Customer support
+// ----------------------------------------------------
+function getSupportText(lang = "english") {
+  return `${heading(ui("support.title", lang))}\n\n${ui("support.intro", lang)}`;
+}
+
+function getSupportKeyboard(lang = "english") {
+  const rows = [
+    [button(ui("support.ask", lang), "support_question"), button(ui("support.feedback", lang), "support_feedback")],
+  ];
+  if (isVisible("request_service")) rows.push([button(ui("nav.request_service", lang), "start_quote")]);
+  if (isVisible("verify_media")) rows.push([button(ui("nav.verify_media", lang), "verify_media_prompt")]);
+  rows.push([button(ui("nav.contact", lang), "view_contact"), mainMenuButton(lang)]);
+  return { inline_keyboard: rows };
+}
+
+// ----------------------------------------------------
+// Service request form
 // ----------------------------------------------------
 function getQuoteWizardStep1Text(lang = "english") {
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-
-  if (isOr) {
-    return (
-      `📝 *Qajeelfama Gatii fi Tajaajila Ariiti Tech (Tarkaanfii 1/4)*\n\n` +
-      `Gosa tajaajila software kam barbaaddu?\n` +
-      `_(Software Development, E-commerce, Business Automation, Digital Innovation)_\n\n` +
-      `Qabduuwwan armaan gadii filadhaa ykn kallattiin barreessaa:`
-    );
-  }
-
-  if (isAm) {
-    return (
-      `📝 *የአሪቲ ቴክ የአገልግሎት እና የዋጋ መጠየቂያ (ደረጃ 1/4)*\n\n` +
-      `ምን ዓይነት የቴክኖሎጂ አገልግሎት ይፈልጋሉ?\n` +
-      `_(የሶፍትዌር ልማት፣ የኢ-ኮሜርስ መፍትሄዎች፣ የቢዝነስ አውቶሜሽን፣ ዲጂታል ፈጠራ)_\n\n` +
-      `ከታች ካሉት አንዱን ይምረጡ ወይም በቀጥታ ይጻፉ፦`
-    );
-  }
-
-  return (
-    `📝 *Ariiti Tech Service & Quote Wizard (Step 1 of 4)*\n\n` +
-    `What type of digital service or software solution do you need?\n` +
-    `_(Software Development, E-commerce, Business Automation, Digital Innovation)_\n\n` +
-    `Tap an option below or type your requirement:`
-  );
+  return `${heading(ui("quote.step", lang, { step: 1 }))}\n\n${ui("quote.q1", lang)}`;
 }
 
 function getQuoteWizardKeyboard(lang = "english") {
-  const normalized = (lang || "english").toLowerCase();
-  const isOr = normalized === "oromo" || normalized === "om";
-  const isAm = normalized === "amharic" || normalized === "am";
-
-  return {
-    inline_keyboard: [
-      [
-        { text: "🖥 Software Development", callback_data: "quote_service_software" },
-        { text: "🛍 E-commerce Solutions", callback_data: "quote_service_ecommerce" },
-      ],
-      [
-        { text: "⚙️ Business Automation", callback_data: "quote_service_automation" },
-        { text: "💡 Digital Innovation", callback_data: "quote_service_innovation" },
-      ],
-      [
-        { text: isOr ? "❌ Dhiisi (Cancel)" : isAm ? "❌ ሰርዝ (Cancel)" : "❌ Cancel Request", callback_data: "quote_cancel" },
-      ],
-    ],
-  };
+  const rows = inPairs(
+    Object.keys(CORE_CATEGORIES).map((key) => button(ui(`category.${key}`, lang), `quote_service_${key}`))
+  );
+  rows.push([button(ui("nav.cancel", lang), "quote_cancel")]);
+  return { inline_keyboard: rows };
 }
 
 // ----------------------------------------------------
-// RESILIENT SAFE EDIT / SEND HELPER
+// Sending
 // ----------------------------------------------------
-async function safeEditOrSend(bot, chatId, messageId, text, replyMarkup, parseMode = "Markdown") {
-  if (messageId) {
+function fitToLimit(text) {
+  if (text.length <= TELEGRAM_TEXT_LIMIT) return { text, parseMode: "HTML" };
+  // Cutting HTML could leave a tag open, so an overlong message goes out plain.
+  return { text: `${stripHTML(text).slice(0, TELEGRAM_TEXT_LIMIT - 3)}...`, parseMode: undefined };
+}
+
+/**
+ * Edit the message when there is one, otherwise send a new one. If Telegram
+ * rejects the formatting, the same content is delivered as plain text.
+ */
+async function safeEditOrSend(bot, chatId, messageId, html, replyMarkup) {
+  const { text, parseMode } = fitToLimit(html);
+  const base = { reply_markup: replyMarkup, disable_web_page_preview: true };
+  const formatted = parseMode ? { ...base, parse_mode: parseMode } : base;
+  const attempts = [];
+  if (messageId) attempts.push((options, body) => bot.editMessageText(body, { ...options, chat_id: chatId, message_id: messageId }));
+  attempts.push((options, body) => bot.sendMessage(chatId, body, options));
+
+  for (const attempt of attempts) {
     try {
-      await bot.editMessageText(text, {
-        chat_id: chatId,
-        message_id: messageId,
-        parse_mode: parseMode,
-        reply_markup: replyMarkup,
-      });
+      await attempt(formatted, text);
       return true;
     } catch (err) {
-      if (err.message && err.message.includes("message is not modified")) {
-        return true;
+      const reason = String(err.message);
+      if (reason.includes("message is not modified")) return true;
+      if (!reason.includes("can't parse entities")) {
+        logger.debug(`Message delivery attempt failed: ${reason}`);
+        continue;
       }
-      logger.debug(`editMessageText fallback without parse_mode: ${err.message}`);
-      try {
-        await bot.editMessageText(text, {
-          chat_id: chatId,
-          message_id: messageId,
-          reply_markup: replyMarkup,
-        });
-        return true;
-      } catch (_) {}
     }
-  }
-
-  try {
-    await bot.sendMessage(chatId, text, {
-      parse_mode: parseMode,
-      reply_markup: replyMarkup,
-    });
-    return true;
-  } catch (err2) {
-    logger.debug(`sendMessage Markdown failed: ${err2.message}. Retrying plain text.`);
     try {
-      await bot.sendMessage(chatId, text, {
-        reply_markup: replyMarkup,
-      });
+      await attempt(base, stripHTML(text));
       return true;
-    } catch (err3) {
-      logger.error(`sendMessage failed in safeEditOrSend: ${err3.message}`);
-      return false;
+    } catch (err) {
+      logger.debug(`Plain text delivery failed: ${err.message}`);
     }
   }
+  logger.error(`Could not deliver a message to chat ${chatId}.`);
+  return false;
+}
+
+/** Send a new message with the same fallbacks. */
+function sendScreen(bot, chatId, html, replyMarkup) {
+  return safeEditOrSend(bot, chatId, null, html, replyMarkup);
 }
 
 module.exports = {
+  CORE_CATEGORIES,
+  button,
+  linkButton,
+  mainMenuButton,
+  inPairs,
+  heading,
+  telegramUrl,
   getWelcomeText,
   getMainMenuKeyboard,
-  getServicesText,
-  getServicesKeyboard,
-  getProductsText,
-  getProductsKeyboard,
-  getPortfolioText,
-  getPortfolioKeyboard,
+  getLanguagePromptText,
+  getLanguagesKeyboard,
   getAboutText,
   getAboutKeyboard,
+  getTeamText,
+  getTeamKeyboard,
+  resolveCategory,
+  categoryLabel,
+  getServicesText,
+  getServicesKeyboard,
+  getServiceDetail,
+  getProductsText,
+  getProductsKeyboard,
+  getProductDetail,
+  getPortfolioText,
+  getPortfolioKeyboard,
+  getProjectDetail,
   getContactText,
   getContactKeyboard,
   getChannelsText,
   getChannelsKeyboard,
-  getLanguagesKeyboard,
+  getAnnouncementsText,
+  getAnnouncementsKeyboard,
+  getAnnouncementDetail,
+  formatAnnouncement,
+  getSupportText,
+  getSupportKeyboard,
   getQuoteWizardStep1Text,
   getQuoteWizardKeyboard,
   safeEditOrSend,
+  sendScreen,
 };

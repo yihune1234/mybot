@@ -1,5 +1,7 @@
 const logger = require("../utils/logger");
-const { isAdmin, getAdminIds } = require("./rbacService");
+const { escapeHTML } = require("../utils/helpers");
+const { isAdmin, getAdminIds, getStaffIdsWithPermission } = require("./rbacService");
+const { getConfig } = require("./businessConfigService");
 
 let bot = null;
 
@@ -7,139 +9,90 @@ function init(botInstance) {
   bot = botInstance;
 }
 
-function esc(text) {
-  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** Shorten before escaping, so an HTML entity is never cut in half. */
+function clip(value, length = 300) {
+  const text = String(value ?? "");
+  return escapeHTML(text.length > length ? `${text.slice(0, length)}...` : text);
 }
 
-async function sendToAdmin(message) {
-  if (!bot) return;
-  const adminIds = getAdminIds();
-  if (!adminIds || adminIds.length === 0) return;
+const now = () => new Date().toLocaleString("en-GB", { timeZone: "Africa/Addis_Ababa" });
+const person = (userId, name, username) =>
+  `${clip(name, 60)}${username ? ` (@${escapeHTML(username)})` : ""}, ID <code>${userId}</code>`;
 
-  for (const adminId of adminIds) {
+async function sendTo(ids, message, keyboard) {
+  if (!bot) return;
+  for (const id of ids) {
     try {
-      await bot.sendMessage(Number(adminId), message, { parse_mode: "HTML" });
+      await bot.sendMessage(id, message, {
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+        ...(keyboard ? { reply_markup: keyboard } : {}),
+      });
     } catch (err) {
-      logger.debug(`Admin notification to ${adminId} skipped: ${err.message}`);
+      logger.debug(`Notification to ${id} skipped: ${err.message}`);
     }
   }
 }
 
-async function notifyNewUser(userId, userName, username, language) {
-  const msg =
-    `<b>🆕 NEW USER JOINED</b>\n\n` +
-    `👤 ID: <code>${userId}</code>\n` +
-    `👤 Name: ${esc(userName)}\n` +
-    `📛 Username: @${esc(username)}\n` +
-    `🌐 Telegram Lang: ${esc(language)}\n` +
-    `⏰ Time: ${new Date().toLocaleString()}`;
-  await sendToAdmin(msg);
+const sendToAdmin = (message) => sendTo(getAdminIds(), message);
+
+/** Copies of ordinary customer activity. Administrators can turn these off. */
+async function sendToActivityFeed(message) {
+  if (getConfig().notificationPreferences.activityFeed) await sendToAdmin(message);
 }
 
-async function notifyLanguageSelection(userId, userName, language) {
-  const langDisplay = language === "oromo" ? "Afaan Oromoo 🇪🇹" : "English 🇺🇸";
-  const msg =
-    `<b>🌐 LANGUAGE SELECTED</b>\n\n` +
-    `👤 ID: <code>${userId}</code>\n` +
-    `👤 Name: ${esc(userName)}\n` +
-    `🗣 Language: ${langDisplay}\n` +
-    `⏰ Time: ${new Date().toLocaleString()}`;
-  await sendToAdmin(msg);
+const notifyNewUser = (userId, userName, username, language) =>
+  sendToActivityFeed(`<b>New user</b>\n${person(userId, userName, username)}\nTelegram language: ${clip(language || "unknown")}\n${now()}`);
+
+const notifyLanguageSelection = (userId, userName, language) =>
+  sendToActivityFeed(`<b>Language selected</b>\n${person(userId, userName)}\nLanguage: ${clip(language)}`);
+
+const notifyUserAction = (userId, userName, username, text, type, language) =>
+  sendToActivityFeed(
+    `<b>Customer ${clip(type)}</b>\n${person(userId, userName, username)}\nLanguage: ${clip(language || "unknown")}\n\n${clip(text)}`
+  );
+
+const notifyBotReply = (userId, userName, userText, botReply) =>
+  sendToActivityFeed(
+    `<b>Automatic reply</b>\n${person(userId, userName)}\n\nCustomer: ${clip(userText, 200)}\n\nReply: ${clip(String(botReply).replace(/<[^>]+>/g, ""), 500)}`
+  );
+
+const notifyError = (source, userId, message) =>
+  sendToAdmin(`<b>Error</b>\nSource: ${clip(source)}\nUser: <code>${clip(userId || "system")}</code>\n${clip(message, 1000)}\n${now()}`);
+
+const notifySecurity = (userId, userName, reason) =>
+  sendToAdmin(`<b>Security alert</b>\n${person(userId, userName)}\n${clip(reason)}\n${now()}`);
+
+const notifySystem = (event, details) =>
+  sendToAdmin(`<b>System event: ${clip(event)}</b>\n${clip(details, 1000)}\n${now()}`);
+
+async function notifyQuoteRequest(lead) {
+  const message =
+    `<b>New service request</b>\n${person(lead.telegramId, lead.customerName, lead.username)}\n\n` +
+    `<b>Service:</b> ${clip(lead.serviceType)}\n` +
+    `<b>Requirements:</b> ${clip(lead.projectDescription, 1500)}\n` +
+    `<b>Timeline or budget:</b> ${clip(lead.budgetTimeline)}\n` +
+    `<b>Contact:</b> ${clip(lead.contactInfo)}`;
+  await sendTo(getStaffIdsWithPermission("manage_inquiries"), message, {
+    inline_keyboard: [[{ text: "Open Request", callback_data: `admin_lead_detail_${lead.leadId}` }]],
+  });
 }
 
-async function notifyUserAction(userId, userName, username, text, type, language) {
-  const preview = text ? esc(text).substring(0, 200) : "non-text action";
-  const langDisplay = language || "unknown";
-
-  const msg =
-    `<b>📡 ACTION LOG</b>\n\n` +
-    `👤 ID: <code>${userId}</code>\n` +
-    `👤 Name: ${esc(userName)}\n` +
-    `📛 Username: @${esc(username)}\n` +
-    `💬 Message: "${preview}"\n` +
-    `📍 Type: ${type}\n` +
-    `🌐 Language: ${esc(langDisplay)}\n` +
-    `⏰ Time: ${new Date().toLocaleString()}`;
-  await sendToAdmin(msg);
+async function notifyInquiry(inquiry) {
+  const message =
+    `<b>New ${clip(inquiry.type)}</b>\n${person(inquiry.telegramId, inquiry.customerName, inquiry.username)}\n` +
+    `Reference: <code>${clip(inquiry.id)}</code>\n\n${clip(inquiry.message, 1500)}`;
+  await sendTo(getStaffIdsWithPermission("manage_inquiries"), message, {
+    inline_keyboard: [[{ text: "Open and Reply", callback_data: `admin_inq_detail_${inquiry.id}` }]],
+  });
 }
 
-async function notifyCommand(userId, userName, username, command, args) {
-  const msg =
-    `<b>⌨️ COMMAND EXECUTED</b>\n\n` +
-    `👤 ID: <code>${userId}</code>\n` +
-    `👤 Name: ${esc(userName)}\n` +
-    `📛 Username: @${esc(username)}\n` +
-    `🔧 Command: ${command}\n` +
-    `📝 Args: ${esc(args)}\n` +
-    `⏰ Time: ${new Date().toLocaleString()}`;
-  await sendToAdmin(msg);
-}
-
-async function notifyError(source, userId, message) {
-  const msg =
-    `<b>🚨 ERROR</b>\n\n` +
-    `📁 Source: ${source}\n` +
-    `👤 User: <code>${userId || "system"}</code>\n` +
-    `❌ Message: ${esc(message)}\n` +
-    `⏰ Time: ${new Date().toLocaleString()}`;
-  await sendToAdmin(msg);
-}
-
-async function notifySecurity(userId, userName, reason) {
-  const msg =
-    `<b>🔒 SECURITY ALERT</b>\n\n` +
-    `👤 ID: <code>${userId}</code>\n` +
-    `👤 Name: ${esc(userName)}\n` +
-    `⚠️ Reason: ${esc(reason)}\n` +
-    `⏰ Time: ${new Date().toLocaleString()}`;
-  await sendToAdmin(msg);
-}
-
-async function notifyBotReply(userId, userName, userText, botReply) {
-  const msg =
-    `<b>💬 BOT REPLY</b>\n\n` +
-    `👤 ID: <code>${userId}</code>\n` +
-    `👤 Name: ${esc(userName)}\n` +
-    `📝 User said: "${esc(userText).substring(0, 200)}"\n` +
-    `🤖 Bot replied: "${esc(botReply).substring(0, 500)}"\n` +
-    `⏰ Time: ${new Date().toLocaleString()}`;
-  await sendToAdmin(msg);
-}
-
-async function notifySystem(event, details) {
-  const msg =
-    `<b>⚙️ SYSTEM EVENT</b>\n\n` +
-    `📌 Event: ${event}\n` +
-    `📋 Details: ${esc(details)}\n` +
-    `⏰ Time: ${new Date().toLocaleString()}`;
-  await sendToAdmin(msg);
-}
-
-async function notifyQuoteRequest(userId, userName, username, quote) {
-  const msg =
-    `<b>🌟 NEW ARITI TECH CLIENT INQUIRY</b>\n\n` +
-    `👤 <b>Client:</b> ${esc(userName)} (@${esc(username || "none")})\n` +
-    `🆔 <b>Telegram ID:</b> <code>${userId}</code>\n` +
-    `💻 <b>Service:</b> ${esc(quote.service || "Unspecified")}\n` +
-    `📋 <b>Project Goals:</b> ${esc(quote.description || "N/A")}\n` +
-    `💰 <b>Timeline / Budget:</b> ${esc(quote.budget || "Flexible")}\n` +
-    `📞 <b>Contact:</b> ${esc(quote.contact || "N/A")}\n` +
-    `⏰ <b>Received:</b> ${new Date().toLocaleString()}`;
-  await sendToAdmin(msg);
-}
-
-async function notifyAIHandledInquiry(userId, userName, username, question, answer, isHighValue) {
-  const badge = isHighValue ? "🔥 HIGH-VALUE INQUIRY" : "💡 AI HANDLED INQUIRY";
-  const userHandle = username ? `@${esc(username)}` : `<code>${userId}</code>`;
-  const msg =
-    `<b>${badge}</b>\n\n` +
-    `👤 <b>Client:</b> ${esc(userName)} (${userHandle})\n` +
-    `❓ <b>Question:</b> "${esc(question.substring(0, 250))}"\n` +
-    `💬 <b>Assistant Reply:</b> "${esc(answer.substring(0, 300))}"\n` +
-    `⏰ <b>Time:</b> ${new Date().toLocaleTimeString()}\n` +
-    (isHighValue ? `<i>⚡ Jump in live if needed!</i>` : "");
-  await sendToAdmin(msg);
-}
+const notifyAIHandledInquiry = (userId, userName, username, question, answer) =>
+  sendTo(
+    getStaffIdsWithPermission("manage_inquiries"),
+    `<b>Possible sales inquiry, answered automatically</b>\n${person(userId, userName, username)}\n\n` +
+      `Question: ${clip(question)}\n\nReply: ${clip(answer, 500)}`
+  );
 
 module.exports = {
   init,
@@ -148,11 +101,11 @@ module.exports = {
   notifyNewUser,
   notifyLanguageSelection,
   notifyUserAction,
-  notifyCommand,
   notifyBotReply,
   notifyError,
   notifySecurity,
   notifySystem,
   notifyQuoteRequest,
+  notifyInquiry,
   notifyAIHandledInquiry,
 };

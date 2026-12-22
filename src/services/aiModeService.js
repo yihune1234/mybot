@@ -1,5 +1,5 @@
-const logger = require("../utils/logger");
-const { getOperatingMode, setOperatingMode, getConfig } = require("./businessConfigService");
+const { getOperatingMode, setOperatingMode } = require("./businessConfigService");
+const { isAIEnabled } = require("./aiService");
 const { MODE_RULE_BASED, MODE_HYBRID, MODE_AI_ENHANCED } = require("../utils/constants");
 
 function getCurrentMode() {
@@ -22,22 +22,20 @@ function isAIEnhanced() {
   return getCurrentMode() === MODE_AI_ENHANCED;
 }
 
+/** AI answers only when the operating mode allows it and an API key is set. */
 function shouldAttemptAI() {
-  const mode = getCurrentMode();
-  if (mode === MODE_RULE_BASED) return false;
-  const config = getConfig();
-  return !!(config.aiConfig && config.aiConfig.enabled && config.aiConfig.apiKey);
+  return !isRuleBasedOnly() && isAIEnabled();
 }
 
 function getModeDisplay(mode) {
   const current = mode || getCurrentMode();
   switch (current) {
     case MODE_RULE_BASED:
-      return "🟢 Mode A: Rule-Based Only (100% Local & Fast)";
+      return "Rule-based only";
     case MODE_HYBRID:
-      return "🟡 Mode B: Hybrid (AI with Local Fallback)";
+      return "Hybrid (AI when no topic matches)";
     case MODE_AI_ENHANCED:
-      return "🟣 Mode C: AI-Enhanced";
+      return "AI-enhanced";
     default:
       return current;
   }

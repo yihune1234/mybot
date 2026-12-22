@@ -1,5 +1,5 @@
+require("./test_support");
 const assert = require("assert");
-const path = require("path");
 
 console.log("🧪 RUNNING MILESTONE 1 VERIFICATION SUITE...\n");
 
@@ -25,13 +25,13 @@ toggleServiceStatus(srv1.id); // toggle back
 assert.strictEqual(getServiceById(srv1.id).isActive, origActive, "Service active status restored");
 
 const origPrice = srv1.startingPrice;
-updateServicePrice(srv1.id, origPrice + 50);
-assert.strictEqual(getServiceById(srv1.id).startingPrice, origPrice + 50, "Service price updated");
+updateServicePrice(srv1.id, 850);
+assert.strictEqual(getServiceById(srv1.id).startingPrice, 850, "Service price updated");
 updateServicePrice(srv1.id, origPrice); // restore
 assert.strictEqual(getServiceById(srv1.id).startingPrice, origPrice, "Service price restored");
 console.log("✓ Service Catalog Service: PASS");
 
-// 3. RBAC Service (Two Roles: Admin & Customer)
+// 3. RBAC Service
 const { isAdmin, isCustomer, getUserRole, getAdminIds } = require("./src/services/rbacService");
 const adminId = 7458921957;
 const randomCustomer = 123456789;
@@ -43,7 +43,7 @@ assert.strictEqual(getUserRole(adminId), "admin", "Role must be admin");
 assert.strictEqual(isAdmin(randomCustomer), false, "Random user must not be Admin");
 assert.strictEqual(isCustomer(randomCustomer), true, "Random user must be Customer");
 assert.strictEqual(getUserRole(randomCustomer), "customer", "Role must be customer");
-console.log("✓ RBAC Service (Two Roles Only): PASS");
+console.log("✓ RBAC Service: PASS");
 
 // 4. Lead Service & Quotations (Resilient Persistence)
 const { createLead, getAllLeads, getLeadSummary, getAllQuotes } = require("./src/services/leadService");
@@ -70,6 +70,7 @@ const { createLead, getAllLeads, getLeadSummary, getAllQuotes } = require("./src
   // 5. Database Connection (Graceful Handling)
   const { connectDB, isConnected } = require("./src/utils/db");
   const connected = await connectDB();
+  assert.strictEqual(connected, false, "Without MONGO_URI the bot must continue on local files");
   console.log(`✓ DB Connection check: connected=${connected}, isConnected()=${isConnected()}`);
   console.log("✓ Graceful DB Failover: PASS");
 

@@ -15,7 +15,7 @@ function loadTranslations() {
       translations.am = translations.en;
     }
     loaded = true;
-    logger.info(`🌐 i18n loaded: English (${Object.keys(translations.en).length} sections), Afaan Oromoo (${Object.keys(translations.om).length} sections), Amharic (${Object.keys(translations.am).length} sections)`);
+    logger.info(`i18n loaded: English (${Object.keys(translations.en).length} sections), Afaan Oromoo (${Object.keys(translations.om).length} sections), Amharic (${Object.keys(translations.am).length} sections)`);
   } catch (err) {
     logger.error(`Failed to load i18n files: ${err.message}`);
     throw err;
@@ -52,6 +52,11 @@ function t(key, lang = "en", params = {}) {
   });
 }
 
+/** Interface text. Values put into it must already be HTML-safe. */
+function ui(key, lang, params = {}) {
+  return t(`ui.${key}`, getLangCode(lang), params);
+}
+
 function getLangCode(lang) {
   if (!lang) return "en";
   const normalized = String(lang).toLowerCase();
@@ -60,8 +65,13 @@ function getLangCode(lang) {
   return "en";
 }
 
+/** Language name used across the bot: "english", "oromo" or "amharic". */
+function normalizeLang(lang) {
+  return { om: "oromo", am: "amharic" }[getLangCode(lang)] || "english";
+}
+
 function isTranslationLoaded() {
   return loaded;
 }
 
-module.exports = { loadTranslations, t, getLangCode, isTranslationLoaded };
+module.exports = { loadTranslations, t, ui, getLangCode, normalizeLang, isTranslationLoaded };

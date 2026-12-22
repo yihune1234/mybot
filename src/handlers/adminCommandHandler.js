@@ -1,166 +1,183 @@
 const logger = require("../utils/logger");
-const { t, getLangCode } = require("../services/i18nService");
-const { isAdmin } = require("../services/rbacService");
-const { showAdminPanel } = require("./businessAdminHandler");
-const { getRecentLogs, getLogsByCategory, getLogStats, clearLogs, logAction } = require("../services/actionLogService");
+const { escapeHTML, richText, formatDate } = require("../utils/helpers");
+const { ui } = require("../services/i18nService");
+const { isStaff, hasPermission } = require("../services/rbacService");
+const { getRecentLogs, getLogsByCategory, clearLogs, logAdminAction } = require("../services/actionLogService");
 const { getStats: getTrackerStats, trackSystemEvent } = require("../services/eventTracker");
-const { blockUser, unblockUser, isBlocked, getBlockedUsers, getBlockReason } = require("../services/blockService");
-const { getAllUsers, getStats: getUserStatsData } = require("../services/userService");
-const { execSync } = require("child_process");
-const path = require("path");
-const fs = require("fs");
+const { blockUser, unblockUser, isBlocked, getBlockedUsers } = require("../services/blockService");
+const { getAllUsers, findUser, getGlobalStats } = require("../services/userService");
+const { clearUserState, startUserState } = require("../services/memoryService");
+const { getCurrentMode, getModeDisplay } = require("../services/aiModeService");
+const { isConnected } = require("../utils/db");
+const { button, heading, sendScreen } = require("../utils/uiComponents");
+const { STATE_ADMIN_BROADCAST } = require("../utils/constants");
+const { showAdminPanel, showBroadcastPreview } = require("./businessAdminHandler");
+const { startBroadcast } = require("./adminInputHandler");
+const { version } = require("../../package.json");
 
-async function handleAdminCommand(text, chatId, userId, bot, lang) {
-  if (!isAdmin(userId)) return false;
-  const lc = getLangCode(lang || "english");
+const LOG_CATEGORIES = ["user", "system", "error", "security"];
+const LIST_LIMIT = 3500;
 
-  if (text === "/admin") {
-    await showAdminPanel(chatId, bot);
+const reply = (ctx, html, rows = []) =>
+  sendScreen(ctx.bot, ctx.chatId, html, { inline_keyboard: [...rows, [button("Admin Panel", "admin_nav_main")]] });
+
+/** Join lines until the message is nearly full, then say how many are left out. */
+function joinWithin(lines, separator = "\n") {
+  let text = "";
+  for (let i = 0; i < lines.length; i++) {
+    if (text.length + lines[i].length > LIST_LIMIT) return `${text}${separator}... and ${lines.length - i} more`;
+    text += (text ? separator : "") + lines[i];
+  }
+  return text;
+}
+
+function showLogs(ctx, args) {
+  const filter = args.toLowerCase().replace(/^errors$/, "error");
+  if (filter && !LOG_CATEGORIES.includes(filter)) {
+    return reply(ctx, `That category does not exist. Available: ${LOG_CATEGORIES.join(", ")}.`);
+  }
+  const entries = filter ? getLogsByCategory(filter, 20) : getRecentLogs(20);
+  const lines = entries.map((entry) => {
+    const who = entry.userName || entry.userId || "system";
+    const what = String(entry.text || entry.message || entry.reason || entry.event || "").slice(0, 120);
+    return `${escapeHTML(formatDate(entry.timestamp))} - ${escapeHTML(entry.category)}\n${escapeHTML(who)}: ${escapeHTML(what)}`;
+  });
+  return reply(ctx, `${heading("Activity Log")}\n\n${joinWithin(lines, "\n\n") || "There are no entries yet."}`);
+}
+
+function showUsers(ctx) {
+  const users = getAllUsers();
+  const lines = users.map((user) => {
+    const username = user.username ? ` (@${escapeHTML(user.username)})` : "";
+    return `<code>${user.id}</code> - ${escapeHTML(user.firstName || "No name")}${username}${isBlocked(user.id) ? " - blocked" : ""}`;
+  });
+  return reply(ctx, `${heading("Registered Users")}\nTotal: ${users.length}\n\n${joinWithin(lines) || "There are no users yet."}`);
+}
+
+function showUser(ctx, args) {
+  if (!args) return reply(ctx, "Usage: /getuser user ID or @username");
+  const user = findUser(args.replace(/^@/, ""));
+  if (!user) return reply(ctx, "That user was not found.");
+  return reply(
+    ctx,
+    `${heading(`User ${user.id}`)}\n\nFirst visit: ${formatDate(user.firstSeen)}\nLast visit: ${formatDate(user.lastSeen)}\n` +
+      `Messages: ${user.messageCount}\nLanguage: ${escapeHTML(user.preferredLanguage || user.language || "unknown")}\n` +
+      `Blocked: ${isBlocked(user.id) ? "Yes" : "No"}`
+  );
+}
+
+function showGlobalStats(ctx) {
+  const stats = getGlobalStats();
+  return reply(
+    ctx,
+    `${heading("Usage Summary")}\n\nUsers: ${stats.totalUsers}\nMessages: ${stats.totalMessages}\n\n${heading("Most active users")}\n${escapeHTML(
+      stats.topUsers.join("\n") || "None"
+    )}`
+  );
+}
+
+function block(ctx, args) {
+  const [, id, reason] = args.match(/^(\d+)(?:\s+([\s\S]+))?$/) || [];
+  if (!id) return reply(ctx, "Usage: /block user ID, then the reason");
+  if (isStaff(id)) return reply(ctx, "A staff member cannot be blocked. Remove their access first.");
+  const text = (reason || "No reason given").slice(0, 300);
+  blockUser(Number(id), text, ctx.userId);
+  logAdminAction(ctx.userId, `Blocked user ${id}. Reason: ${text}`);
+  return reply(ctx, `User <code>${id}</code> was blocked.\nReason: ${escapeHTML(text)}`);
+}
+
+function unblock(ctx, args) {
+  if (!/^\d+$/.test(args)) return reply(ctx, "Usage: /unblock user ID");
+  if (!unblockUser(Number(args))) return reply(ctx, `User <code>${args}</code> is not blocked.`);
+  logAdminAction(ctx.userId, `Unblocked user ${args}`);
+  return reply(ctx, `User <code>${args}</code> was unblocked.`);
+}
+
+function showBlocked(ctx) {
+  const entries = Object.entries(getBlockedUsers());
+  const lines = entries.map(([id, entry]) => `<code>${id}</code> - ${escapeHTML(entry.reason)}`);
+  return reply(ctx, `${heading("Blocked Users")}\nTotal: ${entries.length}\n\n${joinWithin(lines) || "No users are blocked."}`);
+}
+
+function confirmClearLogs(ctx) {
+  return reply(ctx, `${heading("Clear the activity log?")}\n\nAll stored entries will be deleted. This cannot be undone.`, [
+    [button("Clear Log", "admin_clear_logs_execute"), button("Keep", "admin_nav_logs")],
+  ]);
+}
+
+function showSystemInfo(ctx) {
+  const stats = getTrackerStats();
+  const hours = Math.floor(stats.uptime / 3600);
+  const minutes = Math.floor((stats.uptime % 3600) / 60);
+  const memory = Math.round(process.memoryUsage().rss / 1024 / 1024);
+  return reply(
+    ctx,
+    `${heading("System Information")}\n\nBot version: ${version}\nNode.js: ${process.version}\nRunning for: ${hours} h ${minutes} min\nMemory: ${memory} MB\n` +
+      `Storage: ${isConnected() ? "MongoDB and local files" : "Local files only"}\nAnswer mode: ${escapeHTML(getModeDisplay(getCurrentMode()))}\n\n` +
+      `Messages since start: ${stats.messageCount}\nCommands since start: ${stats.commandCount}\nErrors since start: ${stats.errorCount}`
+  );
+}
+
+function confirmRestart(ctx) {
+  return reply(
+    ctx,
+    `${heading("Restart the bot?")}\n\nThe process will stop. It starts again only if your hosting service or process manager restarts stopped programs.`,
+    [[button("Restart", "admin_restart_ok"), button("Cancel", "admin_nav_main")]]
+  );
+}
+
+async function restartBot(ctx) {
+  logAdminAction(ctx.userId, "Restarted the bot");
+  trackSystemEvent("bot_restart", `Restart requested by ${ctx.userId}`);
+  await sendScreen(ctx.bot, ctx.chatId, "The bot is restarting. Please wait a moment.");
+  // The delay lets Telegram record this update as handled, so it is not sent again.
+  setTimeout(() => process.emit("botRestart"), 2000);
+}
+
+function previewBroadcast(ctx, args) {
+  if (!args) return startBroadcast(ctx);
+  if (args.length > 3000) return reply(ctx, "A message to all users can have up to 3000 characters.");
+  startUserState(ctx.userId, STATE_ADMIN_BROADCAST, { text: args });
+  return showBroadcastPreview(ctx);
+}
+
+/** command: [permission, action] */
+const COMMANDS = {
+  admin: ["view_dashboard", showAdminPanel],
+  logs: ["view_logs", showLogs],
+  clearlogs: ["view_logs", confirmClearLogs],
+  users: ["manage_users", showUsers],
+  getuser: ["manage_users", showUser],
+  statsall: ["manage_users", showGlobalStats],
+  block: ["manage_users", block],
+  unblock: ["manage_users", unblock],
+  blocked: ["manage_users", showBlocked],
+  broadcast: ["broadcast", previewBroadcast],
+  sys_info: ["manage_settings", showSystemInfo],
+  bot_restart: ["manage_settings", confirmRestart],
+};
+
+/**
+ * Runs a staff command. Returns false for everyone else, so customers get the
+ * same answer as for a command that does not exist.
+ */
+async function handleAdminCommand(command, args, ctx) {
+  const entry = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : null;
+  if (!entry || !isStaff(ctx.userId)) return false;
+
+  const [permission, run] = entry;
+  if (!ctx.isPrivate) {
+    await sendScreen(ctx.bot, ctx.chatId, ui("form.private_only", ctx.lang));
     return true;
   }
-  if (text === "/logs" || text.startsWith("/logs ")) return showLogs(text, chatId, bot, lc);
-  if (text === "/users") return showUsers(chatId, bot, lc);
-  if (text.startsWith("/block ")) return handleBlock(text, chatId, userId, bot, lc);
-  if (text.startsWith("/unblock ")) return handleUnblock(text, chatId, bot, lc);
-  if (text === "/blocked") return showBlocked(chatId, bot, lc);
-  if (text === "/clearlogs") {
-    clearLogs();
-    logAction({ category: "security", message: `Logs cleared via /clearlogs by Admin ${userId}`, userId });
-    await bot.sendMessage(chatId, "✅ *Action and message logs have been cleared successfully.*", { parse_mode: "Markdown" });
+  if (!hasPermission(ctx.userId, permission)) {
+    await reply(ctx, "Your role does not include this command.");
     return true;
   }
-  if (text === "/sys_info") return showSysInfo(chatId, bot, lc);
-  if (text === "/bot_restart") return restartBot(chatId, bot, lc);
-  return false;
-}
-
-async function send(chatId, bot, text) {
-  try {
-    await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
-  } catch (e) {
-    try { await bot.sendMessage(chatId, text); } catch (e2) {}
-  }
-}
-
-async function showAdminDashboard(chatId, bot, lc) {
-  const trackerStats = getTrackerStats();
-  const logStats = getLogStats();
-  const userCount = getAllUsers().length;
-  const blockedCount = Object.keys(getBlockedUsers()).length;
-  const uptime = trackerStats.uptime;
-  const hours = Math.floor(uptime / 3600);
-  const mins = Math.floor((uptime % 3600) / 60);
-  const secs = uptime % 60;
-  const msg = "*ADMIN DASHBOARD*\n\n*SYSTEM*\nUptime: " + hours + "h " + mins + "m " + secs + "s\nMessages: " + trackerStats.messageCount + "\nCommands: " + trackerStats.commandCount + "\nErrors: " + trackerStats.errorCount + "\n\n*USERS*\nTotal: " + userCount + "\nBlocked: " + blockedCount + "\n\n*COMMANDS*\n/logs - Recent activity\n/logs errors - Errors\n/users - List users\n/block <id> <reason> - Block\n/unblock <id> - Unblock\n/blocked - Blocked users\n/clearlogs - Clear logs\n/sys_info - System info\n/bot_restart - Restart bot";
-  await send(chatId, bot, msg);
+  clearUserState(ctx.userId);
+  await run(ctx, args);
+  logger.info(`Staff member ${ctx.userId} used /${command}`);
   return true;
 }
 
-async function showLogs(text, chatId, bot, lc) {
-  const parts = text.split(" ");
-  let logs;
-  if (parts.length > 1 && parts[1]) {
-    const filter = parts[1].toLowerCase();
-    if (["user", "system", "error", "security"].includes(filter)) {
-      logs = getLogsByCategory(filter, 20);
-    } else {
-      await send(chatId, bot, "Unknown log category: " + filter + "\nAvailable: user, system, error, security");
-      return true;
-    }
-  } else {
-    logs = getRecentLogs(20);
-  }
-  if (logs.length === 0) { await send(chatId, bot, "No log entries found."); return true; }
-  let msg = "*RECENT LOGS*\n";
-  for (const entry of logs) {
-    const time = new Date(entry.timestamp).toLocaleTimeString();
-    const user = entry.userName || entry.userId || "system";
-    const entryText = entry.text || entry.message || entry.event || "";
-    const icon = entry.category === "error" ? "X" : entry.category === "security" ? "L" : entry.category === "system" ? "S" : "U";
-    msg += icon + " [" + time + "] " + user + ": " + entryText.substring(0, 80) + "\n";
-    if (msg.length > 3900) { msg += "... (truncated)"; break; }
-  }
-  await send(chatId, bot, msg);
-  return true;
-}
-
-async function showUsers(chatId, bot, lc) {
-  const userList = getAllUsers();
-  if (userList.length === 0) { await send(chatId, bot, "No users yet."); return true; }
-  let msg = "*ALL USERS*\nTotal: " + userList.length + "\n\n";
-  for (const u of userList) {
-    const blocked = isBlocked(u.id) ? "BLOCKED" : "OK";
-    msg += "[" + blocked + "] " + u.id + " - " + (u.firstName || "N/A") + "\n";
-    if (msg.length > 3900) { msg += "... (truncated)"; break; }
-  }
-  await send(chatId, bot, msg);
-  return true;
-}
-
-async function handleBlock(text, chatId, adminUserId, bot, lc) {
-  const parts = text.slice(7).trim().split(/ (.+)/);
-  const targetId = parseInt(parts[0], 10);
-  if (isNaN(targetId)) { await send(chatId, bot, "Usage: /block <userId> <reason>"); return true; }
-  if (isAdmin(targetId)) { await send(chatId, bot, "Cannot block the admin."); return true; }
-  const reason = parts[1] || "No reason given";
-  blockUser(targetId, reason, adminUserId);
-  await send(chatId, bot, "User " + targetId + " blocked.\nReason: " + reason);
-  trackSystemEvent("user_blocked", "User " + targetId + " blocked by admin. Reason: " + reason);
-  return true;
-}
-
-async function handleUnblock(text, chatId, bot, lc) {
-  const targetId = parseInt(text.slice(9).trim(), 10);
-  if (isNaN(targetId)) { await send(chatId, bot, "Usage: /unblock <userId>"); return true; }
-  const result = unblockUser(targetId);
-  await send(chatId, bot, result ? "User " + targetId + " unblocked." : "User " + targetId + " is not blocked.");
-  if (result) trackSystemEvent("user_unblocked", "User " + targetId + " unblocked by admin.");
-  return true;
-}
-
-async function showBlocked(chatId, bot, lc) {
-  const blocked = getBlockedUsers();
-  const ids = Object.keys(blocked);
-  if (ids.length === 0) { await send(chatId, bot, "No blocked users."); return true; }
-  let msg = "*BLOCKED USERS*\nTotal: " + ids.length + "\n\n";
-  for (const id of ids) {
-    msg += id + " - " + blocked[id].reason + "\n";
-    if (msg.length > 3900) break;
-  }
-  await send(chatId, bot, msg);
-  return true;
-}
-
-async function showSysInfo(chatId, bot, lc) {
-  let msg = "*SYSTEM INFORMATION*\n\n";
-  try {
-    const os = require("os");
-    msg += "OS: " + os.type() + " " + os.release() + "\n";
-    msg += "Hostname: " + os.hostname() + "\n";
-    msg += "CPU: " + os.cpus().length + " cores\n";
-    msg += "RAM: " + (os.totalmem() / 1024 / 1024 / 1024).toFixed(1) + "GB total\n";
-    msg += "Free RAM: " + (os.freemem() / 1024 / 1024 / 1024).toFixed(1) + "GB free\n\n";
-  } catch (e) { msg += "OS Info: " + e.message + "\n\n"; }
-  msg += "Node.js: " + process.execPath + "\n";
-  msg += "Node version: " + process.version + "\n";
-  msg += "Process PID: " + process.pid + "\n";
-  msg += "CWD: " + process.cwd() + "\n";
-  const rootDir = path.resolve(__dirname, "..", "..");
-  try {
-    const pkg = require(path.join(rootDir, "package.json"));
-    msg += "Bot version: " + (pkg.version || "N/A") + "\n";
-  } catch (e) {}
-  if (msg.length > 3900) msg = msg.substring(0, 3900) + "\n...";
-  await send(chatId, bot, msg);
-  return true;
-}
-
-async function restartBot(chatId, bot, lc) {
-  await send(chatId, bot, "Restarting bot process...");
-  trackSystemEvent("bot_restart", "Bot restart initiated by admin");
-  logger.info("Bot restart initiated by admin. Exiting for nodemon to respawn...");
-  setTimeout(function() { process.exit(0); }, 1000);
-  return true;
-}
-
-module.exports = { handleAdminCommand };
+module.exports = { COMMANDS, handleAdminCommand, restartBot };

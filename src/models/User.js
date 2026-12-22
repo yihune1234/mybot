@@ -20,6 +20,10 @@ const UserSchema = new mongoose.Schema(
       type: String,
       default: "en"
     },
+    preferredLanguage: {
+      type: String,
+      default: null
+    },
     firstSeen: {
       type: Date,
       default: Date.now

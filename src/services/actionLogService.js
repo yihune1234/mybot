@@ -1,9 +1,6 @@
 const { loadJSON, saveJSON } = require("../utils/dataStore");
-const logger = require("../utils/logger");
-const path = require("path");
+const { ACTION_LOG_FILE: LOG_FILE } = require("../utils/constants");
 
-const LOG_DIR = path.resolve(__dirname, "..", "..", "data");
-const LOG_FILE = path.join(LOG_DIR, "actionLog.json");
 const MAX_LOG_ENTRIES = 500;
 
 let actionLog = loadJSON(LOG_FILE, []);
@@ -66,6 +63,11 @@ function logSecurity(event, userId, userName, reason, details) {
   });
 }
 
+/** Record a change made by an administrator. */
+function logAdminAction(userId, message) {
+  return logAction({ category: "security", event: "admin_action", userId, message });
+}
+
 function getRecentLogs(count = 100) {
   return actionLog.slice(-count).reverse();
 }
@@ -98,6 +100,7 @@ module.exports = {
   logSystemEvent,
   logError,
   logSecurity,
+  logAdminAction,
   getRecentLogs,
   getLogsByCategory,
   getLogsByUser,

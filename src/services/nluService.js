@@ -10,10 +10,14 @@ const {
   INTENT_HELP,
   INTENT_GOODBYE,
   INTENT_THANKS,
-  INTENT_JOKE,
   INTENT_WEATHER,
   INTENT_TIME,
   INTENT_IDENTITY,
+  INTENT_ABOUT,
+  INTENT_TEAM,
+  INTENT_SUPPORT,
+  INTENT_ANNOUNCEMENTS,
+  INTENT_PRODUCTS,
 } = require("../utils/constants");
 
 const sentimentAnalyzer = new Sentiment();
@@ -21,12 +25,74 @@ let classifier = new natural.BayesClassifier();
 
 // Comprehensive Intent Definitions with Multilingual Triggers (English, Afaan Oromoo, Amharic)
 const INTENT_DEFINITIONS = {
+  [INTENT_ABOUT]: {
+    name: INTENT_ABOUT,
+    phrases: [
+      "about ariiti tech", "about your company", "about the company", "what is ariiti tech", "who is ariiti tech",
+      "tell me about ariiti tech", "company background", "your mission", "your vision", "company values", "about us",
+      "what do you do", "what does ariiti tech do",
+      "waa'ee dhaabbata keessanii", "waa'ee ariiti tech", "ariiti tech maali", "ergama keessan", "mul'ata keessan",
+      "ስለ ኩባንያው", "ስለ እናንተ", "ስለ አሪቲ ቴክ", "አሪቲ ቴክ ምንድን ነው", "ራዕይ", "ተልዕኮ"
+    ],
+    keywords: ["company", "ariiti", "mission", "vision", "values", "background", "dhaabbata", "ergama", "mul'ata", "ኩባንያ", "ራዕይ", "ተልዕኮ"],
+  },
+
+  [INTENT_TEAM]: {
+    name: INTENT_TEAM,
+    phrases: [
+      "your team", "our team", "who is the ceo", "who are the founders", "who founded ariiti tech", "who leads the company",
+      "co founder", "team members", "yihune belay", "burka darimo",
+      "garee keessan", "hundeessitoota", "eenyutu hundeesse",
+      "ቡድናችሁ", "መስራቾች", "ዋና ሥራ አስፈጻሚ"
+    ],
+    keywords: [
+      "team", "founder", "founders", "founded", "cofounder", "ceo", "leader", "leaders", "leadership", "staff",
+      "yihune", "burka", "garee", "hundeessaa", "hoggansa", "ቡድን", "መስራች", "አመራር"
+    ],
+  },
+
+  [INTENT_SUPPORT]: {
+    name: INTENT_SUPPORT,
+    phrases: [
+      "customer support", "i need support", "i have a question", "i have a problem", "i want to complain", "give feedback",
+      "is broken", "not working", "does not work", "doesn't work", "stopped working", "technical support",
+      "gaaffii qaba", "rakkoo qaba", "yaada kennuu", "hin hojjetu",
+      "ጥያቄ አለኝ", "ችግር አለብኝ", "አስተያየት መስጠት", "አይሰራም", "አይሠራም"
+    ],
+    keywords: [
+      "support", "problem", "problems", "issue", "issues", "broken", "error", "errors", "bug", "complaint", "complain",
+      "feedback", "question", "suggestion", "gaaffii", "rakkoo", "komii", "deeggarsa", "ችግር", "ቅሬታ", "ጥያቄ", "ድጋፍ", "አስተያየት"
+    ],
+  },
+
+  [INTENT_ANNOUNCEMENTS]: {
+    name: INTENT_ANNOUNCEMENTS,
+    phrases: [
+      "latest news", "any news", "any updates", "announcements", "job opportunities", "are you hiring", "internship",
+      "vacancy", "training opportunity", "beeksisa haaraa", "oduu haaraa", "carraa hojii",
+      "ማስታወቂያ", "አዲስ ዜና", "የሥራ ዕድል", "ክፍት የሥራ ቦታ"
+    ],
+    keywords: [
+      "announcement", "announcements", "news", "updates", "opportunity", "opportunities", "vacancy", "vacancies",
+      "internship", "beeksisa", "oduu", "carraa", "ማስታወቂያ", "ዜና", "ዕድል"
+    ],
+  },
+
+  [INTENT_PRODUCTS]: {
+    name: INTENT_PRODUCTS,
+    phrases: [
+      "your products", "show me your products", "what products do you have", "ready made software", "digital products",
+      "oomishaalee keessan", "oomisha maal qabdu", "ምርቶቻችሁ", "ምን ምርቶች አላችሁ"
+    ],
+    keywords: ["product", "products", "oomisha", "oomishaalee", "ምርት", "ምርቶች"],
+  },
+
   [INTENT_SERVICES]: {
     name: INTENT_SERVICES,
     phrases: [
       "what services do you offer", "your services", "services list", "what can you build",
       "web development", "website design", "mobile app", "telegram bot", "backend development",
-      "system architecture", "database design", "rest api development", "full stack developer",
+      "system architecture", "database design", "pos system", "inventory system", "online store", "rest api development", "full stack developer",
       "tajaajila maal qabda", "tajaajiloota kee", "sirna ijaaruu", "appii hojjechuu", "weebsaayitii",
       "የምትሰጣቸው አገልግሎቶች", "የስራ ዘርፎች", "ድህረ ገጽ መስራት", "ድህረ ገጽ ማሰራት እፈልጋለሁ", "የሞባይል መተግበሪያ", "ቴሌግራም ቦት"
     ],
@@ -38,7 +104,7 @@ const INTENT_DEFINITIONS = {
       "react", "django", "python", "php", "coding", "software", "dev", "developer",
       "tajaajila", "tajaajiloota", "ijaarsa", "sirna", "dandeettii", "weebsaayitii",
       "appii", "moobaayilii", "koodii",
-      "አገልግሎት", "አገልግሎቶች", "ድህረ ገጽ", "ዌብሳይት", "መተግበሪያ", "አፕሊኬሽን", "ሞባይል",
+      "አገልግሎት", "አገልግሎቶች", "አገልግሎቶችን", "ድህረ ገጽ", "ዌብሳይት", "መተግበሪያ", "አፕሊኬሽን", "ሞባይል",
       "ቦት", "ቴሌግራም", "ሲስተም", "ዳታቤዝ", "ሶፍትዌር"
     ],
   },
@@ -47,7 +113,7 @@ const INTENT_DEFINITIONS = {
     name: INTENT_PORTFOLIO,
     phrases: [
       "show me your portfolio", "past work", "previous projects", "github repo", "code samples",
-      "what have you built", "live demo", "examples of work", "case studies", "show portfolio",
+      "what have you built", "show me your projects", "live demo", "examples of work", "case studies", "show portfolio",
       "hojiilee kee na agarsiisi", "pirojektii duraanii", "fakkeenya hojii", "muuxannoo hojii",
       "ስራዎችህን አሳየኝ", "የሰራሃቸው ፕሮጀክቶች", "ፖርትፎሊዮ", "ያለፉ ስራዎች", "ምሳሌዎች"
     ],
@@ -71,7 +137,7 @@ const INTENT_DEFINITIONS = {
     ],
     keywords: [
       "quote", "price", "prices", "pricing", "cost", "costs", "budget", "estimate",
-      "estimation", "hire", "hiring", "build", "order", "consultation", "charge",
+      "estimation", "hire", "build", "order", "consultation", "charge",
       "rate", "rates", "fee", "fees", "contract", "proposal", "how much", "cheap", "expensive",
       "gatii", "kaffaltii", "baasii", "tilmaama", "qacaruu", "meeqa", "hojjisiisuu",
       "ዋጋ", "ክፍያ", "ስንት ነው", "ማሰራት", "የዋጋ ዝርዝር", "ግምት", "ቀጥር"
@@ -81,14 +147,14 @@ const INTENT_DEFINITIONS = {
   [INTENT_CONTACT]: {
     name: INTENT_CONTACT,
     phrases: [
-      "contact yihune", "how can i reach you", "give me your email", "phone number",
-      "telegram username", "talk to human", "speak with developer", "reach out", "send a message",
-      "yihune quunnamuu", "akkamiin si quunnama", "bilbila kee", "imeelii kee",
+      "contact your team", "contact ariiti tech", "how can i reach you", "give me your email", "phone number",
+      "telegram username", "talk to human", "speak with developer", "reach out", "send a message", "where is your office", "where are you located", "working hours",
+      "garee keessan quunnamuu", "akkamiin si quunnama", "bilbila kee", "imeelii kee",
       "አድራሻህን ስጠኝ", "ስልክ ቁጥር", "ኢሜይል", "እንዴት ላግኝህ", "ቀጥታ መገናኘት"
     ],
     keywords: [
       "contact", "reach", "email", "mail", "phone", "call", "telephone", "telegram",
-      "handle", "support", "human", "talk", "speak", "person", "message", "chat",
+      "handle", "human", "talk", "speak", "person", "message", "chat",
       "linkedin", "inquiry", "connect",
       "quunnamuu", "qunnamtii", "bilbila", "teessoo", "ergaa", "quunnamaa",
       "አግኝ", "መገናኘት", "አድራሻ", "ስልክ", "ኢሜይል", "ደውል"
@@ -99,13 +165,13 @@ const INTENT_DEFINITIONS = {
     name: INTENT_GREETING,
     phrases: [
       "hello", "hi", "hey", "good morning", "good afternoon", "good evening",
-      "what's up", "howdy", "sup", "yo", "nice to meet you",
+      "nice to meet you",
       "akkam", "akkam jirtu", "asham", "nagaa", "baga nagaan dhufte",
       "ሰላም", "ጤና ይስጥልኝ", "እንደምን አለህ", "ሰላም ጤና"
     ],
     keywords: [
       "hello", "hi", "hey", "start", "salam", "selam", "akkam", "asham", "nagaa",
-      "morning", "evening", "afternoon", "howdy", "yo", "sup", "greetings",
+      "morning", "evening", "afternoon", "greetings",
       "ሰላም", "ሰላምታ", "ሃይ", "ጤና"
     ],
   },
@@ -139,24 +205,12 @@ const INTENT_DEFINITIONS = {
   [INTENT_THANKS]: {
     name: INTENT_THANKS,
     phrases: [
-      "thank you", "thanks", "thx", "appreciate it", "thank you so much", "thanks bro",
+      "thank you", "thanks", "thx", "appreciate it", "thank you so much",
       "galatoomi", "galatoomaa", "baay'ee galatoomi",
       "አመሰግናለሁ", "እግዜር ይስጥልኝ", "ተመስገን"
     ],
     keywords: [
       "thanks", "thank", "thx", "ty", "appreciate", "grateful", "galatoomi", "galatoomaa", "አመሰግናለሁ"
-    ],
-  },
-
-  [INTENT_JOKE]: {
-    name: INTENT_JOKE,
-    phrases: [
-      "tell me a joke", "make me laugh", "say something funny", "give me a joke", "crack a joke",
-      "waan kolfaa naaf himi", "na kolfisi", "kolfa",
-      "ቀልድ ንገረኝ", "አስቀኝ", "ቀልድ"
-    ],
-    keywords: [
-      "joke", "jokes", "funny", "laugh", "humor", "comedy", "crack", "kolfa", "qoosaa", "ቀልድ"
     ],
   },
 
@@ -168,8 +222,8 @@ const INTENT_DEFINITIONS = {
       "የአየር ሁኔታ", "ዝናብ አለ", "ሙቀት"
     ],
     keywords: [
-      "weather", "forecast", "temperature", "rain", "raining", "sunny", "cold", "hot", "climate",
-      "qilleensa", "rooba", "ho'ina", "የአየር", "ሁኔታ", "ዝናብ", "ሙቀት"
+      "weather", "forecast", "temperature", "rain", "raining", "sunny", "climate",
+      "qilleensa", "rooba", "ho'ina", "የአየር", "ዝናብ", "ሙቀት"
     ],
   },
 
@@ -188,12 +242,12 @@ const INTENT_DEFINITIONS = {
   [INTENT_IDENTITY]: {
     name: INTENT_IDENTITY,
     phrases: [
-      "who are you", "who made you", "what are you", "who created you", "tell me about yihune",
+      "who are you", "who made you", "what are you", "who created you", "are you a bot", "are you human",
       "atu eenyu", "eenyutu si hojjate", "waa'ee kee",
       "ማነህ", "ማን ሰራህ", "ስለ አንተ"
     ],
     keywords: [
-      "identity", "creator", "created", "built", "who", "yihune", "eenyu", "ማነህ", "ሰሪ"
+      "identity", "creator", "eenyu", "ማነህ", "ሰሪ"
     ],
   },
 };
@@ -210,7 +264,7 @@ function trainClassifier() {
     }
   }
   classifier.train();
-  logger.info(`🧠 NLU classifier trained with ${Object.keys(INTENT_DEFINITIONS).length} intents`);
+  logger.info(`NLU classifier trained with ${Object.keys(INTENT_DEFINITIONS).length} intents`);
 }
 
 trainClassifier();
@@ -228,6 +282,17 @@ function tokenize(text) {
   const norm = normalizeText(text);
   if (!norm) return [];
   return norm.split(" ").filter((w) => w.length > 0);
+}
+
+/**
+ * A phrase must start at a word, so "hi" is not found in "this". Longer phrases
+ * may continue ("your service" in "your services"). Amharic attaches prefixes
+ * to words, so its phrases may appear anywhere.
+ */
+function containsPhrase(text, phrase) {
+  if (!/^[\x00-\x7f]+$/.test(phrase)) return text.includes(phrase);
+  const end = phrase.length < 6 ? " " : "";
+  return ` ${text} `.includes(` ${phrase}${end}`);
 }
 
 /**
@@ -274,7 +339,7 @@ function parseIntent(rawText) {
       if (clean === normPhrase) {
         scores[intentName] += 3.5;
         matchedWords[intentName].add(phrase);
-      } else if (clean.includes(normPhrase)) {
+      } else if (containsPhrase(clean, normPhrase)) {
         scores[intentName] += 2.5;
         matchedWords[intentName].add(phrase);
       }
@@ -300,9 +365,9 @@ function parseIntent(rawText) {
           continue;
         }
 
-        // Substring match for longer words
+        // Words with the same beginning ("service", "services")
         if (normKw.length > 4 && token.length > 4) {
-          if (token.includes(normKw) || normKw.includes(token)) {
+          if (token.startsWith(normKw) || normKw.startsWith(token)) {
             scores[intentName] += 0.8;
             matchedWords[intentName].add(kw);
             continue;
@@ -310,10 +375,10 @@ function parseIntent(rawText) {
         }
 
         // Fuzzy match via Jaro-Winkler Distance (tolerance for typos)
-        if (normKw.length >= 4 && token.length >= 4) {
+        if (normKw.length >= 4 && token.length >= 4 && token[0] === normKw[0]) {
           try {
             const dist = natural.JaroWinklerDistance(token, normKw);
-            if (dist >= 0.86) {
+            if (dist >= 0.88) {
               scores[intentName] += 0.9 * dist;
               matchedWords[intentName].add(kw);
             }
@@ -333,7 +398,8 @@ function parseIntent(rawText) {
       const topVal = classifications[0].value;
       const secVal = classifications[1]?.value || 0.0001;
       bayesConfidence = Math.min(topVal / (topVal + secVal || 1), 1.0);
-      if (scores[bayesTop] !== undefined && bayesConfidence > 0.55) {
+      // Without a matching word this only reflects which topic has the most examples.
+      if (matchedWords[bayesTop]?.size > 0 && bayesConfidence > 0.55) {
         scores[bayesTop] += 1.0 * bayesConfidence;
       }
     }

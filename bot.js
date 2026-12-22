@@ -1,165 +1,148 @@
 require("dotenv").config();
 
-const TelegramBot = require("node-telegram-bot-api");
+const crypto = require("crypto");
 const http = require("http");
+const TelegramBot = require("node-telegram-bot-api");
 const logger = require("./src/utils/logger");
-const { PORT, REPLIES_FILE } = require("./src/utils/constants");
-const { loadReplies } = require("./src/services/replyService");
-const { loadTranslations } = require("./src/services/i18nService");
-const { handleMessage } = require("./src/handlers/messageHandler");
-const { handleCallback } = require("./src/handlers/callbackHandler");
-const { handleAdminCommand } = require("./src/handlers/adminCommandHandler");
-const { clearAllReminders } = require("./src/services/reminderService");
+const { PORT, REPLIES_FILE, MEMORY_FILE, STATS_FILE, USER_LIST_FILE } = require("./src/utils/constants");
 const { saveJSON } = require("./src/utils/dataStore");
+const { connectDB, disconnectDB } = require("./src/utils/db");
+const { loadReplies } = require("./src/services/replyService");
+const { loadTranslations, ui, normalizeLang } = require("./src/services/i18nService");
+const { clearAllReminders } = require("./src/services/reminderService");
 const { getAllMemories } = require("./src/services/memoryService");
-const { getStats, getAllUsers } = require("./src/services/userService");
-const { MEMORY_FILE, STATS_FILE, USER_LIST_FILE } = require("./src/utils/constants");
+const { trackUser, getStats, getAllUsers, getUserLanguage } = require("./src/services/userService");
 const { init: initNotifier } = require("./src/services/adminNotifier");
-const { trackError, trackSystemEvent, getStats: getTrackerStats } = require("./src/services/eventTracker");
+const { trackError, trackSystemEvent } = require("./src/services/eventTracker");
 const { isBlocked } = require("./src/services/blockService");
-const { connectDB } = require("./src/utils/db");
+const { flushPendingWrites } = require("./src/services/contentStore");
+const { registerCommands } = require("./src/services/commandMenuService");
+const { handleMessage, setBotUsername } = require("./src/handlers/messageHandler");
+const { handleCallback } = require("./src/handlers/callbackHandler");
+const { mainMenuButton, sendScreen } = require("./src/utils/uiComponents");
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 if (!TOKEN) {
-  console.error("❌ TELEGRAM_BOT_TOKEN is not set.");
+  console.error("TELEGRAM_BOT_TOKEN is not set. The bot cannot start.");
   process.exit(1);
 }
 
-// Connect to MongoDB selectively (if MONGO_URI configured; otherwise graceful fallback)
-connectDB();
+const PUBLIC_URL = (process.env.PUBLIC_URL || "").replace(/\/+$/, "");
+const useWebhook = !!PUBLIC_URL;
+// Telegram sends this value with every update, which proves where the update came from.
+const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || crypto.createHash("sha256").update(`webhook:${TOKEN}`).digest("hex");
+const WEBHOOK_BODY_LIMIT = 1024 * 1024;
+const DB_START_WAIT_MS = 10000;
+const SHUTDOWN_TIMEOUT_MS = 8000;
+
+const PROFILE = {
+  description:
+    "The official digital communication channel of Ariiti Tech. Find company information, services and projects, read announcements, and contact our team for support.",
+  short_description: "Ariiti Tech - Building digital solutions for better businesses.",
+};
 
 loadReplies(REPLIES_FILE);
 loadTranslations();
 
-const PUBLIC_URL = process.env.PUBLIC_URL || null;
-const useWebhook = !!PUBLIC_URL;
-const bot = useWebhook ? new TelegramBot(TOKEN) : new TelegramBot(TOKEN, { polling: true });
-
-bot.setMyCommands([
-  { command: "start", description: "Start the bot & open main menu" },
-  { command: "services", description: "Explore Ariiti Tech services" },
-  { command: "products", description: "Explore ready digital products" },
-  { command: "portfolio", description: "View our portfolio & projects" },
-  { command: "quote", description: "Request a software service / quote" },
-  { command: "about", description: "About Ariiti Tech" },
-  { command: "contact", description: "Contact our engineering team" },
-  { command: "channels", description: "Follow official channels & socials" },
-  { command: "language", description: "Switch language (EN / OM / AM)" },
-  { command: "verify", description: "Verify media origin (C2PA & SynthID)" },
-  { command: "help", description: "Show help & available commands" },
-  { command: "ping", description: "Check bot latency" },
-]).catch((err) => logger.warn(`Failed to set bot commands: ${err.message}`));
-
+const bot = new TelegramBot(TOKEN, useWebhook ? {} : { polling: { autoStart: false } });
 initNotifier(bot);
 
-bot.on("message", async (msg) => {
-  if (msg.from && msg.from.is_bot) return;
-  if (msg.from && isBlocked(msg.from.id)) return;
+// ----------------------------------------------------
+// Updates
+// ----------------------------------------------------
+async function apologize(chatId, from) {
+  const lang = normalizeLang(getUserLanguage(from.id) || from.language_code);
+  await sendScreen(bot, chatId, ui("general.error", lang), { inline_keyboard: [[mainMenuButton(lang)]] });
+}
 
+bot.on("message", async (msg) => {
+  if (!msg.from || msg.from.is_bot || isBlocked(msg.from.id)) return;
   try {
-    await handleMessage(msg, bot, []);
+    await handleMessage(msg, bot);
   } catch (err) {
-    logger.error(`Unhandled error in message handler: ${err.message}`);
-    trackError("messageHandler", msg.from?.id, err.message);
+    logger.error(`Unhandled error in message handler: ${err.stack || err.message}`);
+    trackError("messageHandler", msg.from.id, err.message);
+    if (!msg.chat.type || msg.chat.type === "private") await apologize(msg.chat.id, msg.from);
   }
 });
 
 bot.on("callback_query", async (callbackQuery) => {
-  if (callbackQuery.from && isBlocked(callbackQuery.from.id)) {
-    await bot.answerCallbackQuery(callbackQuery.id, { text: "You are blocked." });
+  const { from, message } = callbackQuery;
+  if (isBlocked(from.id)) {
+    const lang = normalizeLang(getUserLanguage(from.id) || from.language_code);
+    await bot.answerCallbackQuery(callbackQuery.id, { text: ui("general.blocked", lang), show_alert: true }).catch(() => {});
     return;
   }
-
   try {
-    const { trackUser } = require("./src/services/userService");
     trackUser(callbackQuery);
     await handleCallback(callbackQuery, bot);
   } catch (err) {
-    logger.error(`Unhandled error in callback handler: ${err.message}`);
-    trackError("callbackHandler", callbackQuery.from?.id, err.message);
-    try {
-      await bot.answerCallbackQuery(callbackQuery.id, { text: "Something went wrong. Please try again." });
-      if (callbackQuery.message) {
-        await bot.sendMessage(callbackQuery.message.chat.id, "❌ Sorry, something went wrong. Please try again.");
-      }
-    } catch (_) {}
+    logger.error(`Unhandled error in callback handler: ${err.stack || err.message}`);
+    trackError("callbackHandler", from.id, err.message);
+    await bot.answerCallbackQuery(callbackQuery.id).catch(() => {});
+    if (message) await apologize(message.chat.id, from);
   }
 });
 
-if (!useWebhook) {
-  let pollingRetries = 0;
-  const MAX_POLLING_RETRIES = 5;
+// The library keeps polling after an error, so this only needs to report it.
+let pollingWarnings = 0;
+let lastPollingWarning = 0;
+bot.on("polling_error", (err) => {
+  const message = String(err.message);
+  if (Date.now() - lastPollingWarning > 60000) pollingWarnings = 0;
+  lastPollingWarning = Date.now();
+  if (++pollingWarnings > 1 && pollingWarnings % 20) return;
+  if (message.includes("409")) logger.warn("Telegram reports that another copy of this bot is running with the same token.");
+  else logger.warn(`Polling problem, retrying: ${message}`);
+});
 
-  bot.on("polling_error", (err) => {
-    const msg = typeof err.message === "string" ? err.message : String(err.message);
+// ----------------------------------------------------
+// HTTP: webhook and health check
+// ----------------------------------------------------
+function hasValidSecret(req) {
+  const received = Buffer.from(String(req.headers["x-telegram-bot-api-secret-token"] || ""));
+  const expected = Buffer.from(WEBHOOK_SECRET);
+  return received.length === expected.length && crypto.timingSafeEqual(received, expected);
+}
 
-    if (msg.includes("409")) {
-      logger.warn("409 Conflict – another bot instance is running.");
-      return;
+function receiveWebhook(req, res) {
+  const finish = (status) => {
+    if (res.writableEnded) return;
+    res.writeHead(status);
+    res.end();
+  };
+  if (!hasValidSecret(req)) {
+    req.resume();
+    finish(401);
+    return;
+  }
+  const chunks = [];
+  let size = 0;
+  req.on("data", (chunk) => {
+    size += chunk.length;
+    if (size <= WEBHOOK_BODY_LIMIT) chunks.push(chunk);
+  });
+  req.on("end", () => {
+    if (size > WEBHOOK_BODY_LIMIT) return finish(413);
+    let update;
+    try {
+      update = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch (_) {
+      return finish(400);
     }
-
-    if (msg.includes("EFATAL")) {
-      pollingRetries++;
-      logger.error(`Polling EFATAL (attempt ${pollingRetries}/${MAX_POLLING_RETRIES}): ${msg}`);
-      trackError("polling", "system", msg);
-
-      if (pollingRetries <= MAX_POLLING_RETRIES) {
-        const delay = Math.min(pollingRetries * 5000, 30000);
-        logger.info(`🔁 Restarting polling in ${delay / 1000}s...`);
-        setTimeout(async () => {
-          try {
-            await bot.stopPolling();
-          } catch (_) {}
-          try {
-            await bot.startPolling();
-          } catch (e) {
-            logger.error(`Polling restart failed: ${e.message}`);
-          }
-        }, delay);
-      } else {
-        logger.error(`❌ Max polling retries reached.`);
-      }
-      return;
+    // Always confirm a valid update. Otherwise Telegram sends it again and again.
+    finish(200);
+    try {
+      bot.processUpdate(update);
+    } catch (err) {
+      logger.error(`Webhook processing error: ${err.message}`);
     }
-
-    logger.warn(`Polling warning: ${msg}`);
   });
 }
 
-async function gracefulShutdown(signal) {
-  logger.info(`Received ${signal}. Saving data and shutting down gracefully...`);
-  clearAllReminders();
-  saveJSON(MEMORY_FILE, getAllMemories());
-  saveJSON(STATS_FILE, getStats());
-  saveJSON(USER_LIST_FILE, getAllUsers());
-  trackSystemEvent("shutdown", `Bot shut down via ${signal}`);
-  logger.info("All data saved. Goodbye!");
-  process.exit(0);
-}
-
-process.on("SIGINT", () => gracefulShutdown("SIGINT"));
-process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
-process.on("unhandledRejection", (reason) => {
-  const message = reason instanceof Error ? reason.stack : String(reason);
-  logger.error(`Unhandled rejection: ${message}`);
-  trackError("unhandledRejection", "system", message);
-});
-
 const server = http.createServer((req, res) => {
   if (useWebhook && req.method === "POST" && req.url === "/webhook") {
-    let body = "";
-    req.on("data", (chunk) => { body += chunk; });
-    req.on("end", () => {
-      try {
-        bot.processUpdate(JSON.parse(body));
-        res.writeHead(200);
-        res.end();
-      } catch (err) {
-        logger.error(`Webhook processing error: ${err.message}`);
-        res.writeHead(400);
-        res.end("invalid update");
-      }
-    });
+    receiveWebhook(req, res);
     return;
   }
   res.writeHead(200, { "Content-Type": "application/json" });
@@ -167,37 +150,102 @@ const server = http.createServer((req, res) => {
 });
 
 server.on("error", (err) => {
-  if (err.code === "EADDRINUSE") {
+  if (err.code === "EADDRINUSE" && !useWebhook) {
+    // With polling the port is only a health check, so another port is fine.
     const nextPort = Number(PORT) + 10;
-    logger.warn(`Port ${PORT} in use for HTTP health server. Trying port ${nextPort}...`);
+    logger.warn(`Port ${PORT} is in use. Trying port ${nextPort} for the health check.`);
     server.listen(nextPort, "0.0.0.0");
-  } else {
-    logger.error(`HTTP server error: ${err.message}`);
+    return;
   }
+  logger.error(`HTTP server error: ${err.message}`);
+  if (useWebhook) process.exit(1);
 });
 
-server.listen(PORT, "0.0.0.0", () => {
-  logger.info(`🌐 HTTP server listening on port ${PORT}`);
-  console.log(`🌐 HTTP server listening on port ${PORT}`);
-  trackSystemEvent("server_start", `HTTP server listening on port ${PORT}`);
-});
-
-(async () => {
-  if (useWebhook) {
-    const webhookUrl = `${PUBLIC_URL.replace(/\/+$/, "")}/webhook`;
+// ----------------------------------------------------
+// Start and stop
+// ----------------------------------------------------
+async function updateTelegramProfile() {
+  const steps = {
+    commands: () => registerCommands(bot),
+    description: () => bot.setMyDescription({ description: PROFILE.description }),
+    "short description": () => bot.setMyShortDescription({ short_description: PROFILE.short_description }),
+  };
+  for (const [name, step] of Object.entries(steps)) {
     try {
-      await bot.setWebHook(webhookUrl);
-      logger.info(`🔗 Webhook set to ${webhookUrl}`);
-      console.log(`🔗 Webhook set to ${webhookUrl}`);
-      trackSystemEvent("webhook_set", `Webhook set to ${webhookUrl}`);
+      await step();
     } catch (err) {
-      logger.error(`Failed to set webhook: ${err.message}`);
-      console.error(`❌ Failed to set webhook: ${err.message}`);
-      trackError("webhook", "system", err.message);
-      process.exit(1);
+      logger.warn(`Could not update the bot's ${name}: ${err.message}`);
     }
   }
-  logger.info("🤖 Bot is now running and listening for messages...");
-  console.log(`🤖 Bot started – listening via ${useWebhook ? "webhook" : "long polling"}...`);
-  trackSystemEvent("bot_start", `Bot started via ${useWebhook ? "webhook" : "polling"}`);
-})();
+}
+
+async function start() {
+  server.listen(PORT, "0.0.0.0", () => logger.info(`HTTP server listening on port ${server.address().port}`));
+
+  // Load stored content before answering, but do not wait long for a slow database.
+  let timer;
+  await Promise.race([connectDB(), new Promise((resolve) => { timer = setTimeout(resolve, DB_START_WAIT_MS); })]);
+  clearTimeout(timer);
+
+  try {
+    setBotUsername((await bot.getMe()).username);
+  } catch (err) {
+    logger.warn(`Could not read the bot's profile: ${err.message}`);
+  }
+
+  if (useWebhook) {
+    try {
+      await bot.setWebHook(`${PUBLIC_URL}/webhook`, { secret_token: WEBHOOK_SECRET });
+    } catch (err) {
+      logger.error(`Failed to set the webhook: ${err.message}`);
+      process.exit(1);
+    }
+  } else {
+    // This resolves only after the first long poll, so it is not awaited.
+    bot.startPolling().catch((err) => logger.warn(`Polling start: ${err.message}`));
+  }
+
+  const mode = useWebhook ? "webhook" : "polling";
+  logger.info(`Bot started with ${mode}.`);
+  trackSystemEvent("bot_start", `Bot started with ${mode}`);
+  await updateTelegramProfile();
+}
+
+let isStopping = false;
+
+async function shutdown(reason, exitCode = 0) {
+  if (isStopping) return;
+  isStopping = true;
+  logger.info(`Stopping (${reason}). Saving data.`);
+  setTimeout(() => process.exit(exitCode), SHUTDOWN_TIMEOUT_MS).unref();
+
+  clearAllReminders();
+  saveJSON(MEMORY_FILE, getAllMemories());
+  saveJSON(STATS_FILE, getStats());
+  saveJSON(USER_LIST_FILE, getAllUsers());
+  try {
+    if (!useWebhook) await bot.stopPolling({ cancel: true });
+    server.close();
+    await flushPendingWrites();
+    await disconnectDB();
+  } catch (err) {
+    logger.warn(`Problem while stopping: ${err.message}`);
+  }
+  logger.info("All data saved.");
+  process.exit(exitCode);
+}
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+// A non-zero code tells process managers to start the bot again.
+process.on("botRestart", () => shutdown("restart requested by an administrator", 1));
+process.on("unhandledRejection", (reason) => {
+  const message = reason instanceof Error ? reason.stack : String(reason);
+  logger.error(`Unhandled rejection: ${message}`);
+  trackError("unhandledRejection", "system", message);
+});
+
+start().catch((err) => {
+  logger.error(`The bot could not start: ${err.stack || err.message}`);
+  process.exit(1);
+});
