@@ -248,15 +248,15 @@ async function submitForm(ctx) {
     record =
       state === STATE_QUOTE_REVIEW
         ? await createLead({
-            ...customer,
-            serviceType: data.service,
-            serviceId: data.serviceId,
-            businessType: data.business,
-            projectDescription: data.description,
-            budgetTimeline: data.budget,
-            contactInfo: data.contact,
-            quoteEstimate: data.quoteEstimate,
-          })
+          ...customer,
+          serviceType: data.service,
+          serviceId: data.serviceId,
+          businessType: data.business,
+          projectDescription: data.description,
+          budgetTimeline: data.budget,
+          contactInfo: data.contact,
+          quoteEstimate: data.quoteEstimate,
+        })
         : createInquiry({ ...customer, type: data.type, message: data.message });
   } catch (err) {
     logger.error(`Form submission failed for user ${ctx.userId}: ${err.message}`);

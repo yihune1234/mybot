@@ -5,6 +5,8 @@ node_modules/
 .env
 *.env
 *.env.*
+# The example file is a template and should be committed.
+!.env.example
 
 # Logs & Runtime data
 logs/

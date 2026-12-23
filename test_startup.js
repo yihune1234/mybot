@@ -73,7 +73,7 @@ function startBot(env) {
   const child = spawn(process.execPath, ["-r", preload, "bot.js"], {
     cwd: __dirname,
     // Empty values stop a local .env file from adding live settings.
-    env: { ...process.env, TELEGRAM_BOT_TOKEN: "1:TEST", PORT, MONGO_URI: "", ADMIN_CHAT_ID: "", GEMINI_API_KEY: "", GOOGLE_API_KEY: "", PUBLIC_URL: "", RENDER_EXTERNAL_URL: "", WEBHOOK_SECRET: "", ...env },
+    env: { ...process.env, TELEGRAM_BOT_TOKEN: "1:TEST", PORT, MONGO_URI: "", ADMIN_CHAT_ID: String(ADMIN), GEMINI_API_KEY: "", GOOGLE_API_KEY: "", PUBLIC_URL: "", RENDER_EXTERNAL_URL: "", WEBHOOK_SECRET: "", ...env },
   });
   child.output = "";
   child.stdout.on("data", (d) => { child.output += d; });

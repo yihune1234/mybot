@@ -1,8 +1,8 @@
 const { GoogleGenAI } = require("@google/genai");
 const logger = require("../utils/logger");
 
-const PRIMARY_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-const FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-3.8-flash"];
+const PRIMARY_MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+const FALLBACK_MODELS = ["gemini-1.5-flash", "gemini-1.5-flash-8b"];
 
 const AI_TIMEOUT_MS = 12000;
 

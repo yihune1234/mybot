@@ -6,6 +6,8 @@
     "build": "echo 'Build complete'",
     "start": "node bot.js",
     "dev": "nodemon bot.js",
+    "lint": "eslint bot.js src test_*.js",
+    "lint:fix": "eslint --fix bot.js src test_*.js",
     "test": "node test_ariiti_customization.js && node test_milestone1.js && node test_verify_feature.js && node test_bot_flows.js && node test_ai_service.js && node test_database_sync.js && node test_startup.js"
   },
   "nodemonConfig": {
@@ -41,6 +43,9 @@
     "winston-daily-rotate-file": "^4.7.1"
   },
   "devDependencies": {
-    "nodemon": "^3.1.9"
+    "eslint": "^10.17.0",
+    "eslint-plugin-node": "^11.1.0",
+    "nodemon": "^3.1.9",
+    "prettier": "^3.10.3"
   }
 }

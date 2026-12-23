@@ -12,13 +12,48 @@ function loadTranslations() {
     try {
       translations.am = require(path.join(i18nDir, "am.json"));
     } catch (_) {
-      translations.am = translations.en;
+      // Do not silently fall back to English: that hides missing translations.
+      logger.error("i18n: am.json could not be loaded. Amharic will fall back to English.");
+      translations.am = {};
     }
+    warnMissingKeys(translations.en, translations.om, "Afaan Oromoo (om)");
+    warnMissingKeys(translations.en, translations.am, "Amharic (am)");
     loaded = true;
     logger.info(`i18n loaded: English (${Object.keys(translations.en).length} sections), Afaan Oromoo (${Object.keys(translations.om).length} sections), Amharic (${Object.keys(translations.am).length} sections)`);
   } catch (err) {
     logger.error(`Failed to load i18n files: ${err.message}`);
     throw err;
+  }
+}
+
+/** Recursively list keys present in `reference` but missing from `target`. */
+function missingKeys(reference, target, path = "") {
+  const missing = [];
+  for (const [key, value] of Object.entries(reference)) {
+    const full = path ? `${path}.${key}` : key;
+    if (!(key in target)) {
+      missing.push(full);
+    } else if (
+      typeof value === "object" &&
+      value !== null &&
+      !Array.isArray(value) &&
+      typeof target[key] === "object"
+    ) {
+      missing.push(...missingKeys(value, target[key], full));
+    }
+  }
+  return missing;
+}
+
+function warnMissingKeys(reference, target, locale) {
+  if (!target || Object.keys(target).length === 0) return;
+  const missing = missingKeys(reference, target);
+  if (missing.length) {
+    logger.warn(
+      `i18n: ${locale} is missing ${missing.length} keys present in English: ${missing
+        .slice(0, 8)
+        .join(", ")}${missing.length > 8 ? " ..." : ""}`
+    );
   }
 }
 

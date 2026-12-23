@@ -9,7 +9,9 @@ const assert = require("assert");
 
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "ariiti-test-"));
 process.env.DATA_DIR = DATA_DIR;
-for (const name of ["MONGO_URI", "ADMIN_CHAT_ID", "GEMINI_API_KEY", "GOOGLE_API_KEY", "WEATHER_API_KEY"]) delete process.env[name];
+for (const name of ["MONGO_URI", "GEMINI_API_KEY", "GOOGLE_API_KEY", "WEATHER_API_KEY"]) delete process.env[name];
+// Tests use a known admin ID through the environment variable, never a value hardcoded in source.
+process.env.ADMIN_CHAT_ID = "7458921957";
 process.on("exit", () => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
 
 const ALLOWED_TAGS = ["b", "i", "code", "pre", "blockquote"];

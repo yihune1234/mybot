@@ -4,19 +4,20 @@ const crypto = require("crypto");
 const http = require("http");
 const TelegramBot = require("node-telegram-bot-api");
 const logger = require("./src/utils/logger");
-const { PORT, REPLIES_FILE, MEMORY_FILE, STATS_FILE, USER_LIST_FILE } = require("./src/utils/constants");
-const { saveJSON } = require("./src/utils/dataStore");
+const { PORT, REPLIES_FILE } = require("./src/utils/constants");
+
 const { connectDB, disconnectDB } = require("./src/utils/db");
 const { loadReplies } = require("./src/services/replyService");
 const { loadTranslations, ui, normalizeLang } = require("./src/services/i18nService");
-const { clearAllReminders } = require("./src/services/reminderService");
-const { getAllMemories } = require("./src/services/memoryService");
-const { trackUser, getStats, getAllUsers, getUserLanguage } = require("./src/services/userService");
+const { clearAllReminders, reattachReminders } = require("./src/services/reminderService");
+const { flush: flushMemories } = require("./src/services/memoryService");
+const { trackUser, getUserLanguage, flush: flushUsers } = require("./src/services/userService");
 const { init: initNotifier } = require("./src/services/adminNotifier");
 const { trackError, trackSystemEvent } = require("./src/services/eventTracker");
 const { isBlocked } = require("./src/services/blockService");
 const { flushPendingWrites } = require("./src/services/contentStore");
 const { enableBanners, serveBanner } = require("./src/services/bannerService");
+const { resumeBroadcast } = require("./src/services/broadcastService");
 const { registerCommands } = require("./src/services/commandMenuService");
 const { handleMessage, setBotUsername } = require("./src/handlers/messageHandler");
 const { handleCallback } = require("./src/handlers/callbackHandler");
@@ -234,6 +235,7 @@ async function start() {
   }
 
   markReady();
+  reattachReminders(bot);
 
   if (useWebhook) {
     try {
@@ -251,6 +253,7 @@ async function start() {
   logger.info(`Bot started with ${mode}.`);
   trackSystemEvent("bot_start", `Bot started with ${mode}`);
   await updateTelegramProfile();
+  resumeBroadcast(bot);
 }
 
 let isStopping = false;
@@ -262,9 +265,8 @@ async function shutdown(reason, exitCode = 0) {
   setTimeout(() => process.exit(exitCode), SHUTDOWN_TIMEOUT_MS).unref();
 
   clearAllReminders();
-  saveJSON(MEMORY_FILE, getAllMemories());
-  saveJSON(STATS_FILE, getStats());
-  saveJSON(USER_LIST_FILE, getAllUsers());
+  flushMemories();
+  flushUsers();
   try {
     if (!useWebhook) await bot.stopPolling({ cancel: true });
     server.close();

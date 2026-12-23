@@ -121,8 +121,8 @@ function scanSynthID(buffer, xmpString = "") {
       model: /imagen\s*3/i.test(fullSearchText)
         ? "Google Imagen 3"
         : /imagen\s*2/i.test(fullSearchText)
-        ? "Google Imagen 2"
-        : "Google Imagen / Gemini Generative AI",
+          ? "Google Imagen 2"
+          : "Google Imagen / Gemini Generative AI",
       provider: "Google DeepMind / Google Cloud",
     };
   }
@@ -308,7 +308,7 @@ function formatVerificationReport(data, lang = "english") {
     row("Result", lang === "english" ? summary : "") +
     row(pick("Confidence", "Sadarkaa amanamummaa", "የእርግጠኝነት ደረጃ"), confidence);
 
-  text += `\n<b>C2PA Content Credentials</b>\n`;
+  text += "\n<b>C2PA Content Credentials</b>\n";
   if (c2pa.hasC2PA) {
     text += row(pick("Created with", "Meeshaa", "የተሠራበት መሣሪያ"), c2pa.claimGenerator);
     text += row(pick("Named organization", "Dhaabbata maqaa isaa ibsame", "የተጠቀሰው ድርጅት"), c2pa.signingOrg);
@@ -318,7 +318,7 @@ function formatVerificationReport(data, lang = "english") {
     text += `${pick("Not found", "Hin argamne", "አልተገኘም")}\n`;
   }
 
-  text += `\n<b>Google SynthID / Google AI</b>\n`;
+  text += "\n<b>Google SynthID / Google AI</b>\n";
   text += synthId.hasSynthID ? row("Model", synthId.model) : `${pick("No text marker found", "Mallattoon hin argamne", "ምልክት አልተገኘም")}\n`;
 
   const camera = [metadata.cameraMake, metadata.cameraModel].filter(Boolean).join(" ");

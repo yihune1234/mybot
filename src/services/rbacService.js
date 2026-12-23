@@ -31,8 +31,8 @@ const ROLE_LABELS = {
 const STAFF_ROLES = [ROLE_ADMIN, ROLE_EDITOR, ROLE_SUPPORT];
 
 const DEFAULT_ROLES = {
-  adminIds: [7458921957],
-  primaryAdminId: 7458921957,
+  adminIds: [],
+  primaryAdminId: null,
   staff: {},
 };
 
