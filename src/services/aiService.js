@@ -120,19 +120,26 @@ async function generateAIResponse(userMessage, history = [], lang = "english") {
   const ai = isAIEnabled() ? getClient() : null;
   if (!ai) return null;
 
+  const { getConfig } = require("./businessConfigService");
+  const aiConfig = getConfig().aiConfig || {};
+  const primaryModel = (process.env.GEMINI_MODEL || aiConfig.model || PRIMARY_MODEL).trim();
+  const models = [...new Set([primaryModel, ...FALLBACK_MODELS])];
+  const temperature = typeof aiConfig.temperature === "number" ? aiConfig.temperature : 0.3;
+  const timeoutMs = Number(aiConfig.timeoutMs) > 0 ? Number(aiConfig.timeoutMs) : AI_TIMEOUT_MS;
+
   const contents = buildContents(Array.isArray(history) ? history : [], userMessage);
   const systemInstruction = `${SYSTEM_INSTRUCTION}\n\n${buildCompanyFacts()}\n\nThe user's interface language is ${lang}.`;
 
-  for (const model of [PRIMARY_MODEL, ...FALLBACK_MODELS]) {
+  for (const model of models) {
     try {
       const response = await ai.models.generateContent({
         model,
         contents,
         config: {
           systemInstruction,
-          temperature: 0.3,
+          temperature,
           maxOutputTokens: 1024,
-          abortSignal: AbortSignal.timeout(AI_TIMEOUT_MS),
+          abortSignal: AbortSignal.timeout(timeoutMs),
         },
       });
       const reply = response?.text;

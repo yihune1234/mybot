@@ -10,15 +10,11 @@ console.log("🧪 STARTING ARIITI TECH BOT COMPREHENSIVE VERIFICATION SUITE...\n
 console.log("▶ 1. Testing Business Identity & Centralized Config...");
 const {
   getConfig,
-  updateCompanyProfile,
   getWelcomeMessage,
-  updateWelcomeMessage,
   getSocialLinks,
   addSocialLink,
   removeSocialLink,
   getChannelLinks,
-  addChannelLink,
-  removeChannelLink,
   getMenuVisibility,
   toggleMenuSection,
 } = require("./src/services/businessConfigService");
@@ -68,7 +64,6 @@ console.log("   ✓ Business Identity, Branding (#093053), Welcome Messages, Soc
 console.log("▶ 2. Testing Services Catalog & Categories...");
 const {
   getAllServices,
-  getActiveServices,
   getServiceById,
   getServicesByCategory,
   getAllCategories,
@@ -124,7 +119,6 @@ console.log("   ✓ Services Catalog (4 Categories, CRUD, and Pricing): PASS\n")
 console.log("▶ 3. Testing Products Catalog...");
 const {
   getAllProducts,
-  getActiveProducts,
   getProductById,
   addProduct,
   toggleProductStatus,
@@ -157,7 +151,6 @@ console.log("   ✓ Products Catalog (View, Add, Toggle, Delete): PASS\n");
 console.log("▶ 4. Testing Portfolio Catalog...");
 const {
   getAllPortfolio,
-  getActivePortfolio,
   getPortfolioById,
   addPortfolioProject,
   togglePortfolioStatus,
@@ -189,23 +182,14 @@ console.log("   ✓ Portfolio Catalog (View, Add, Toggle, Delete): PASS\n");
 // ----------------------------------------------------
 console.log("▶ 5. Testing Customer Main Menu & Sub-views...");
 const {
-  getWelcomeText,
   getMainMenuKeyboard,
-  getServicesText,
   getServicesKeyboard,
-  getProductsText,
   getProductsKeyboard,
-  getPortfolioText,
   getPortfolioKeyboard,
-  getAboutText,
   getAboutKeyboard,
-  getContactText,
   getContactKeyboard,
-  getChannelsText,
   getChannelsKeyboard,
   getLanguagesKeyboard,
-  getQuoteWizardStep1Text,
-  getQuoteWizardKeyboard,
 } = require("./src/utils/uiComponents");
 
 // Main menu for customer (non-admin)

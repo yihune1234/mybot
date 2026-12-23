@@ -47,12 +47,12 @@ function createCollection(key, filePath, defaultValue, options = {}) {
       cache = normalize(value);
       if (!saveJSON(filePath, cache) || !savedAt) return;
       const time = new Date(savedAt);
-      try { fs.utimesSync(filePath, time, time); } catch (_) {}
+      try { fs.utimesSync(filePath, time, time); } catch {}
     },
     localSavedAt() {
       try {
         return fs.statSync(filePath).mtimeMs;
-      } catch (_) {
+      } catch {
         return 0;
       }
     },

@@ -583,6 +583,22 @@ async function crawl(userId, start, skip = () => false) {
     assert.strictEqual(upgraded.menuVisibility.support, true);
   });
 
+  await test("Channels intent, reminder timer stop, and user lookup", async () => {
+    const channelsScreen = last(await say(101, "official channels"));
+    assert.ok(channelsScreen.text.includes("Official Channels"), "Channels intent opens Official Channels screen");
+
+    const { setReminder, stopReminderTimers, clearAllReminders } = require("./src/services/reminderService");
+    setReminder(101, 101, 60000, "Follow up", bot, "english");
+    stopReminderTimers();
+    const persisted = JSON.parse(fs.readFileSync(path.join(DATA_DIR, "reminders.json"), "utf8"));
+    assert.strictEqual(Object.keys(persisted).length, 1, "stopReminderTimers preserves persisted reminders");
+    clearAllReminders();
+
+    const { findUser } = require("./src/services/userService");
+    assert.strictEqual(findUser("101abc"), null, "findUser must not match numeric prefix to user ID 101");
+    assert.strictEqual(findUser("101")?.id, 101);
+  });
+
   await test("Data is written to the test folder only, as valid JSON", async () => {
     const files = fs.readdirSync(DATA_DIR);
     assert.ok(files.includes("leads.json") && files.includes("announcements.json"));

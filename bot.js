@@ -9,7 +9,7 @@ const { PORT, REPLIES_FILE } = require("./src/utils/constants");
 const { connectDB, disconnectDB } = require("./src/utils/db");
 const { loadReplies } = require("./src/services/replyService");
 const { loadTranslations, ui, normalizeLang } = require("./src/services/i18nService");
-const { clearAllReminders, reattachReminders } = require("./src/services/reminderService");
+const { stopReminderTimers, reattachReminders } = require("./src/services/reminderService");
 const { flush: flushMemories } = require("./src/services/memoryService");
 const { trackUser, getUserLanguage, flush: flushUsers } = require("./src/services/userService");
 const { init: initNotifier } = require("./src/services/adminNotifier");
@@ -149,7 +149,7 @@ function receiveWebhook(req, res) {
     let update;
     try {
       update = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    } catch (_) {
+    } catch {
       return finish(400);
     }
     await ready;
@@ -164,7 +164,7 @@ function receiveWebhook(req, res) {
 }
 
 const server = http.createServer((req, res) => {
-  if (useWebhook && req.method === "POST" && req.url === "/webhook") {
+  if (useWebhook && req.method === "POST" && req.url.split("?")[0] === "/webhook") {
     receiveWebhook(req, res);
     return;
   }
@@ -264,7 +264,7 @@ async function shutdown(reason, exitCode = 0) {
   logger.info(`Stopping (${reason}). Saving data.`);
   setTimeout(() => process.exit(exitCode), SHUTDOWN_TIMEOUT_MS).unref();
 
-  clearAllReminders();
+  stopReminderTimers();
   flushMemories();
   flushUsers();
   try {

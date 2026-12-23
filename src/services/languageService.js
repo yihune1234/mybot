@@ -1,5 +1,3 @@
-const logger = require("../utils/logger");
-
 const OROMO_INDICATORS = [
   "akkam", "akkam?", "akkamitti", "akkamuma", "asham", "attam", "attam?",
   "nagaa", "nagaatti", "nagaan", "baga", "bultii", "bultii gaarii",

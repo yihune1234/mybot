@@ -4,7 +4,7 @@ const assert = require("assert");
 console.log("🧪 RUNNING MILESTONE 1 VERIFICATION SUITE...\n");
 
 // 1. Business Config Service
-const { getConfig, setOperatingMode, getOperatingMode } = require("./src/services/businessConfigService");
+const { setOperatingMode, getOperatingMode } = require("./src/services/businessConfigService");
 const initialMode = getOperatingMode();
 console.log(`✓ Initial Operating Mode: ${initialMode}`);
 setOperatingMode("hybrid");
@@ -14,7 +14,7 @@ assert.strictEqual(getOperatingMode(), "rule_based", "Operating mode should be r
 console.log("✓ Business Config Service: PASS");
 
 // 2. Service Catalog Service
-const { getAllServices, getActiveServices, getServiceById, toggleServiceStatus, updateServicePrice } = require("./src/services/serviceCatalogService");
+const { getAllServices, getServiceById, toggleServiceStatus, updateServicePrice } = require("./src/services/serviceCatalogService");
 const allSrv = getAllServices();
 assert.ok(allSrv.length >= 3, "Catalog must have at least 3 services");
 const srv1 = allSrv[0];
@@ -32,7 +32,7 @@ assert.strictEqual(getServiceById(srv1.id).startingPrice, origPrice, "Service pr
 console.log("✓ Service Catalog Service: PASS");
 
 // 3. RBAC Service
-const { isAdmin, isCustomer, getUserRole, getAdminIds } = require("./src/services/rbacService");
+const { isAdmin, isCustomer, getUserRole } = require("./src/services/rbacService");
 const adminId = 7458921957;
 const randomCustomer = 123456789;
 
@@ -46,7 +46,7 @@ assert.strictEqual(getUserRole(randomCustomer), "customer", "Role must be custom
 console.log("✓ RBAC Service: PASS");
 
 // 4. Lead Service & Quotations (Resilient Persistence)
-const { createLead, getAllLeads, getLeadSummary, getAllQuotes } = require("./src/services/leadService");
+const { createLead, getAllLeads, getLeadSummary } = require("./src/services/leadService");
 (async () => {
   const initialLeads = getAllLeads().length;
   const testLead = await createLead({

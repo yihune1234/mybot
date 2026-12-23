@@ -11,7 +11,7 @@ function loadTranslations() {
     translations.om = require(path.join(i18nDir, "om.json"));
     try {
       translations.am = require(path.join(i18nDir, "am.json"));
-    } catch (_) {
+    } catch {
       // Do not silently fall back to English: that hides missing translations.
       logger.error("i18n: am.json could not be loaded. Amharic will fall back to English.");
       translations.am = {};

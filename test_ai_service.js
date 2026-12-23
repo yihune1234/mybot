@@ -60,6 +60,18 @@ const pass = (text) => console.log(`PASS  ${text}`);
   assert.ok(requests.length >= 3, "Every configured model is tried");
   pass("When the AI is unavailable, the customer gets the standard menu");
 
+  changeMode("ai_enhanced");
+  respond = answerWith("We build custom Telegram bots and web systems.");
+  const enhancedReply = await say("tell me about your services and pricing");
+  assert.ok(enhancedReply.text.includes("custom Telegram bots"), "AI-enhanced mode answers conversational queries via AI");
+  assert.strictEqual(requests[0].body.generationConfig.temperature, 0.3);
+
+  respond = failWith(503);
+  const fallbackScreen = await say("show me your services");
+  assert.ok(fallbackScreen.text.includes("Services"), "AI-enhanced mode falls back to rule-based screen when AI fails");
+  changeMode("hybrid");
+  pass("AI-enhanced mode uses AI config and falls back to rule-based on failure");
+
   console.log("\nAll AI tests passed.");
   process.exit(0);
 })().catch((err) => {

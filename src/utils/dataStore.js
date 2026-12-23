@@ -48,7 +48,7 @@ function saveJSON(filePath, data) {
     return true;
   } catch (err) {
     logger.error(`Failed to save ${filePath}: ${err.message}`);
-    try { fs.unlinkSync(tempPath); } catch (_) {}
+    try { fs.unlinkSync(tempPath); } catch {}
     return false;
   }
 }

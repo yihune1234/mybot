@@ -92,7 +92,7 @@ function getMainMenuKeyboard(lang = "english", isStaffUser = false) {
   return { inline_keyboard: rows };
 }
 
-function getLanguagePromptText(lang = "english", withIntro = false) {
+function getLanguagePromptText(_lang = "english", withIntro = false) {
   const inAllLanguages = (key) => ["english", "oromo", "amharic"].map((l) => ui(key, l)).join("\n");
   if (!withIntro) return inAllLanguages("language.prompt");
   return `${heading(getConfig().company.name)}\n\n${inAllLanguages("language.intro")}\n\n${inAllLanguages("language.prompt")}`;

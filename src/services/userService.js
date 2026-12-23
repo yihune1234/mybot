@@ -73,12 +73,13 @@ function getUserById(userId) {
 }
 
 function findUser(query) {
-  const idNum = parseInt(query, 10);
-  if (!isNaN(idNum) && stats[idNum]) {
-    return { id: idNum, ...stats[idNum] };
+  const trimmed = String(query || "").trim();
+  if (/^\d+$/.test(trimmed)) {
+    const idNum = Number(trimmed);
+    if (stats[idNum]) return { id: idNum, ...stats[idNum] };
   }
   const userEntry = userList.find(
-    (u) => u.username && u.username.toLowerCase() === query.toLowerCase()
+    (u) => u.username && u.username.toLowerCase() === trimmed.toLowerCase()
   );
   if (userEntry && stats[userEntry.id]) {
     return { id: userEntry.id, ...stats[userEntry.id] };

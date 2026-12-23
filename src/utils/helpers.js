@@ -44,7 +44,7 @@ function isHttpUrl(value) {
   try {
     const url = new URL(String(value));
     return (url.protocol === "https:" || url.protocol === "http:") && url.hostname.includes(".");
-  } catch (_) {
+  } catch {
     return false;
   }
 }

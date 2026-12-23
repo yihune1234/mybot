@@ -1,4 +1,3 @@
-const logger = require("../utils/logger");
 const { extractCity, escapeHTML } = require("../utils/helpers");
 const { pickLocalizedTriggerReply, matchTriggerReply } = require("../services/replyService");
 const { parseIntent } = require("../services/nluService");
@@ -10,7 +9,7 @@ const { ui, normalizeLang } = require("../services/i18nService");
 const { trackMessage, trackBotReply } = require("../services/eventTracker");
 const { notifyAIHandledInquiry } = require("../services/adminNotifier");
 const { isStaff } = require("../services/rbacService");
-const { shouldAttemptAI } = require("../services/aiModeService");
+const { shouldAttemptAI, isAIEnhanced } = require("../services/aiModeService");
 const { generateAIResponse, isHighValueInquiry } = require("../services/aiService");
 const { handleCommand, unknownCommand } = require("./commandHandler");
 const { handleAdminCommand } = require("./adminCommandHandler");
@@ -35,6 +34,7 @@ const {
   INTENT_SERVICES,
   INTENT_PRODUCTS,
   INTENT_PORTFOLIO,
+  INTENT_CHANNELS,
   INTENT_TEAM,
   INTENT_QUOTE,
   INTENT_CONTACT,
@@ -56,6 +56,7 @@ const TOPICS = {
   [INTENT_SERVICES]: ["services", "nav.services", "view_services"],
   [INTENT_PRODUCTS]: ["products", "nav.products", "view_products"],
   [INTENT_PORTFOLIO]: ["projects", "nav.projects", "view_portfolio"],
+  [INTENT_CHANNELS]: ["channels", "nav.channels", "view_channels"],
   [INTENT_TEAM]: ["team", "nav.team", "view_team"],
   [INTENT_CONTACT]: ["contact", "nav.contact", "view_contact"],
   [INTENT_SUPPORT]: ["support", "nav.support", "view_support"],
@@ -223,17 +224,42 @@ async function answerFreeText(text, ctx) {
     });
   }
 
+  const tryAIAnswer = async () => {
+    if (!shouldAttemptAI()) return false;
+    const aiReply = await generateAIResponse(text, history, detectAnswerLanguage(text, lang));
+    if (!aiReply) return false;
+    addMemory(userId, "bot", aiReply);
+    await reply(aiReplyToHTML(aiReply), {
+      inline_keyboard: [
+        [button(ui("nav.request_service", lang), "start_quote"), button(ui("support.ask", lang), "support_question")],
+        [mainMenuButton(lang)],
+      ],
+    });
+    if (isHighValueInquiry(text)) {
+      notifyAIHandledInquiry(userId, ctx.firstName, ctx.username, text, aiReply).catch(() => {});
+    }
+    return true;
+  };
+
   if (intent === INTENT_GREETING && confidence >= 0.4) return openScreen("home", ctx);
 
   if (confidence >= 0.7) {
     if (intent === INTENT_QUOTE) return startQuote(ctx);
-    if (TOPICS[intent]) {
+    const direct = await directReply(intent, text, ctx);
+    if (direct) return reply(direct.html, direct.keyboard);
+    if (TOPICS[intent] && (!isAIEnhanced() || confidence >= 0.9)) {
       await openScreen(TOPICS[intent][0], ctx);
       trackBotReply(userId, ctx.firstName, text, `Opened ${intent}`);
       return;
     }
-    const direct = await directReply(intent, text, ctx);
-    if (direct) return reply(direct.html, direct.keyboard);
+  }
+
+  if (isAIEnhanced() && (await tryAIAnswer())) return;
+
+  if (confidence >= 0.7 && TOPICS[intent]) {
+    await openScreen(TOPICS[intent][0], ctx);
+    trackBotReply(userId, ctx.firstName, text, `Opened ${intent}`);
+    return;
   }
 
   const prepared = matchTriggerReply(text, lang);
@@ -252,22 +278,7 @@ async function answerFreeText(text, ctx) {
     });
   }
 
-  if (shouldAttemptAI()) {
-    const aiReply = await generateAIResponse(text, history, detectAnswerLanguage(text, lang));
-    if (aiReply) {
-      addMemory(userId, "bot", aiReply);
-      await reply(aiReplyToHTML(aiReply), {
-        inline_keyboard: [
-          [button(ui("nav.request_service", lang), "start_quote"), button(ui("support.ask", lang), "support_question")],
-          [mainMenuButton(lang)],
-        ],
-      });
-      if (isHighValueInquiry(text)) {
-        notifyAIHandledInquiry(userId, ctx.firstName, ctx.username, text, aiReply).catch(() => {});
-      }
-      return;
-    }
-  }
+  if (await tryAIAnswer()) return;
 
   await reply(ui("general.fallback", lang), getMainMenuKeyboard(lang, isStaff(userId)));
 }

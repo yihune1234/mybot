@@ -57,7 +57,7 @@ function showInbox(ctx, kind, page = 0) {
   const current = Math.min(Math.max(0, page), lastPage);
 
   const counts = Object.entries(box.labels)
-    .map(([status, label]) => `${label}: ${items.filter((item) => statusLabel(box, item.status) === label).length}`)
+    .map(([_status, label]) => `${label}: ${items.filter((item) => statusLabel(box, item.status) === label).length}`)
     .join("\n");
   const waiting = items.filter((item) => item.awaitingStaff).length;
   const rows = items.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map((item) => [
