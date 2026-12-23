@@ -84,6 +84,19 @@ const DEFAULT_SERVICES = [
     ["Requirements analysis", "Tailored design"]),
 ];
 
+/**
+ * Services to show first for each type of business. The names are in the
+ * "business" section of src/i18n. Services that are hidden or deleted are left out.
+ */
+const BUSINESS_TYPES = {
+  retail: ["srv_pos", "srv_inventory", "srv_online_stores", "srv_billing"],
+  restaurant: ["srv_restaurant", "srv_pos", "srv_inventory"],
+  wholesale: ["srv_inventory", "srv_billing", "srv_marketplaces"],
+  office: ["srv_web_dev", "srv_custom_software", "srv_billing", "srv_integrations"],
+  organization: ["srv_web_dev", "srv_custom_software", "srv_transformation"],
+  startup: ["srv_mobile_apps", "srv_web_apps", "srv_custom_solutions"],
+};
+
 const DEFAULT_PORTFOLIO = [
   {
     id: "port_ariiti_market",
@@ -225,6 +238,7 @@ module.exports = {
   FOUNDERS,
   SERVICE_CATEGORIES: [CATEGORY_SOFTWARE, CATEGORY_ECOMMERCE, CATEGORY_AUTOMATION, CATEGORY_INNOVATION],
   DEFAULT_SERVICES,
+  BUSINESS_TYPES,
   DEFAULT_PORTFOLIO,
   DEFAULT_COMPANY,
   DEFAULT_WELCOME,

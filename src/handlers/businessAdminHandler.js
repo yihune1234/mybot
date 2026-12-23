@@ -25,6 +25,7 @@ const {
 } = require("../services/businessConfigService");
 const { getUserState, clearUserState } = require("../services/memoryService");
 const { getLeadSummary } = require("../services/leadService");
+const { getBusinessReport, getLeadsCSV } = require("../services/reportService");
 const { getInquirySummary } = require("../services/inquiryService");
 const { getCurrentMode, changeMode, getModeDisplay } = require("../services/aiModeService");
 const { isAIEnabled } = require("../services/aiService");
@@ -33,7 +34,7 @@ const { getRecentLogs, logAdminAction, clearLogs } = require("../services/action
 const { applyCommandsForUser } = require("../services/commandMenuService");
 const { broadcast, getRecipients, isBroadcastRunning } = require("../services/broadcastService");
 const { isConnected } = require("../utils/db");
-const { button, heading, inPairs, safeEditOrSend, sendScreen, formatAnnouncement } = require("../utils/uiComponents");
+const { button, card, heading, inPairs, safeEditOrSend, sendScreen, formatAnnouncement } = require("../utils/uiComponents");
 const { MODE_RULE_BASED, MODE_HYBRID, MODE_AI_ENHANCED, STATE_ADMIN_BROADCAST, ROLE_CUSTOMER } = require("../utils/constants");
 const { CONTENT_TYPES, PROFILE_FIELDS, displayValue } = require("./adminContent");
 const inbox = require("./adminInbox");
@@ -74,28 +75,37 @@ const clip = (value, length) => {
 // ----------------------------------------------------
 function showAdminPanel(ctx) {
   const can = (permission) => hasPermission(ctx.userId, permission);
-  const lines = [`Your role: ${ROLE_LABELS[getUserRole(ctx.userId)]}`];
+  const blocks = [];
+  const addBlock = (title, lines) => blocks.push(`${heading(title)}\n${card(lines.map(escapeHTML).join("\n"))}`);
 
   if (can("manage_inquiries")) {
-    lines.push(`New service requests: ${getLeadSummary().new}`, `New questions and feedback: ${getInquirySummary().new}`);
+    addBlock("Needs attention", [
+      `New service requests: ${getLeadSummary().new}`,
+      `New questions and feedback: ${getInquirySummary().new}`,
+      `Waiting for more than 24 hours: ${getBusinessReport().overdue}`,
+    ]);
   }
   if (can("manage_content")) {
-    for (const type of Object.values(CONTENT_TYPES)) {
-      const items = type.list();
-      lines.push(`${type.title}: ${items.filter((item) => item.isActive !== false).length} published of ${items.length}`);
-    }
+    addBlock(
+      "Content",
+      Object.values(CONTENT_TYPES).map((type) => {
+        const items = type.list();
+        return `${type.title}: ${items.filter((item) => item.isActive !== false).length} published of ${items.length}`;
+      })
+    );
   }
   if (can("manage_settings")) {
-    lines.push(
+    addBlock("System", [
       `Registered users: ${getAllUsers().length}`,
       `Answer mode: ${getModeDisplay(getCurrentMode())}`,
-      `Storage: ${isConnected() ? "MongoDB and local files" : "Local files only"}`
-    );
+      `Storage: ${isConnected() ? "MongoDB and local files" : "Local files only"}`,
+    ]);
   }
 
   const modules = [
     ["Service Requests", "admin_nav_leads", "manage_inquiries"],
     ["Questions and Feedback", "admin_nav_inquiries", "manage_inquiries"],
+    ["Business Overview", "admin_nav_overview", "manage_inquiries"],
     ["Announcements", "admin_nav_announcements", "manage_announcements"],
     ["Company Information", "admin_nav_profile", "manage_company"],
     ["Services", "admin_nav_services", "manage_content"],
@@ -112,7 +122,56 @@ function showAdminPanel(ctx) {
   ];
   const rows = inPairs(modules.filter(([, , permission]) => can(permission)).map(([label, action]) => button(label, action)));
   rows.push([button("Refresh", "admin_nav_main"), button("Main Menu", "main_menu")]);
-  return show(ctx, `${heading("Ariiti Tech - Admin Panel")}\n\n${lines.map(escapeHTML).join("\n")}\n\nPlease select a section.`, rows);
+  return show(ctx, `${heading("Ariiti Tech | Admin Panel")}\nYour role: ${ROLE_LABELS[getUserRole(ctx.userId)]}\n\n${blocks.join("\n")}\n\nPlease select a section.`, rows);
+}
+
+// ----------------------------------------------------
+// Business overview
+// ----------------------------------------------------
+const STAGE_LABELS = { new: "New", contacted: "Contacted", qualified: "Qualified", proposal: "Proposal sent", won: "Won", lost: "Closed" };
+
+function showOverview(ctx, notice = "") {
+  const report = getBusinessReport();
+  const highest = Math.max(1, ...Object.values(report.stages));
+  // Equal-width text, so the bars line up.
+  const stages = Object.entries(report.stages).map(([status, count]) => {
+    const bar = "█".repeat(count ? Math.max(1, Math.round((count / highest) * 10)) : 0);
+    return `${STAGE_LABELS[status].padEnd(13)} ${String(count).padStart(4)} ${bar}`;
+  });
+  const services = report.topServices.map(([name, count]) => `${escapeHTML(clip(name, 60))}: ${count}`);
+  const text = [
+    `${noticeLine(notice)}${heading("Business Overview")}`,
+    `${heading("Service requests")}\n${card(`Last 7 days: ${report.last7}\nLast 30 days: ${report.last30}\nAll time: ${report.total}`)}`,
+    `${heading("Stages")}\n<pre>${stages.join("\n")}</pre>`,
+    `${heading("Results")}\n${card(
+      `Won, of all decided requests: ${report.winRate === null ? "no decisions yet" : `${report.winRate}%`}\n` +
+        `Waiting for our reply: ${report.waiting}\nOf these, more than 24 hours old: ${report.overdue}\n` +
+        `Questions and feedback, last 30 days: ${report.inquiries30}`
+    )}`,
+    `${heading("Most requested, last 90 days")}\n${card(services.join("\n") || "No requests yet")}`,
+  ].join("\n\n");
+  return show(ctx, text, [
+    [button("Service Requests", "admin_nav_leads", "primary"), button("Questions and Feedback", "admin_nav_inquiries")],
+    ...(report.total ? [[button("Download Requests (Excel, CSV)", "admin_export_leads")]] : []),
+    [button("Refresh", "admin_nav_overview"), panelButton()],
+  ]);
+}
+
+async function exportLeads(ctx) {
+  const name = `ariiti-tech-requests-${new Date().toISOString().slice(0, 10)}.csv`;
+  try {
+    await ctx.bot.sendDocument(
+      ctx.chatId,
+      getLeadsCSV(),
+      { caption: "Service requests. This file contains customer contact details, so please keep it private." },
+      { filename: name, contentType: "text/csv" }
+    );
+  } catch (err) {
+    logger.error(`Export failed: ${err.message}`);
+    return showOverview(ctx, "The file could not be sent. Please try again.");
+  }
+  logAdminAction(ctx.userId, "Downloaded the service requests");
+  return showOverview({ ...ctx, messageId: null }, "The file was sent.");
 }
 
 // ----------------------------------------------------
@@ -150,7 +209,7 @@ function showContentDetail(ctx, kind, id, notice = "") {
   const fields = type.fields.map((field) => `<b>${escapeHTML(field.label)}</b>\n${escapeHTML(clip(displayValue(field, item[field.key]), 1500))}`);
   const isPublished = item.isActive !== false;
   const rows = [
-    [button("Edit", `admin_${kind}_edit_${id}`), button(isPublished ? "Hide" : "Publish", `admin_${kind}_toggle_${id}`)],
+    [button("Edit", `admin_${kind}_edit_${id}`), button(isPublished ? "Hide" : "Publish", `admin_${kind}_toggle_${id}`, isPublished ? undefined : "success")],
     [button("Delete", `admin_${kind}_del_${id}`)],
   ];
   if (kind === "ann" && isPublished && hasPermission(ctx.userId, "broadcast")) {
@@ -187,7 +246,7 @@ function confirmDelete(ctx, kind, id) {
   return show(
     ctx,
     `${heading(`Delete this ${type.singular}?`)}\n\n${escapeHTML(itemName(item))}\n\nThis cannot be undone. To remove it from the customer menu only, use Hide.`,
-    [[button("Delete Permanently", `admin_${kind}_delok_${id}`), button("Keep", `admin_${kind}_detail_${id}`)]]
+    [[button("Delete Permanently", `admin_${kind}_delok_${id}`, "danger"), button("Keep", `admin_${kind}_detail_${id}`)]]
   );
 }
 
@@ -238,7 +297,7 @@ function confirmLinkRemoval(ctx, list, index) {
   const link = linkLists()[list][index];
   if (!link) return showLinks(ctx);
   return show(ctx, `${heading("Remove this link?")}\n\n${escapeHTML(link.name)}\n${escapeHTML(link.url)}`, [
-    [button("Remove", `admin_link_delok_${list}_${index}`), button("Keep", "admin_nav_links")],
+    [button("Remove", `admin_link_delok_${list}_${index}`, "danger"), button("Keep", "admin_nav_links")],
   ]);
 }
 
@@ -364,7 +423,7 @@ async function changeStaffRole(ctx, role, id) {
 
 function confirmStaffRemoval(ctx, id) {
   return show(ctx, `${heading("Remove admin access?")}\n\n${escapeHTML(personLabel(id))}\n<code>${id}</code>`, [
-    [button("Remove Access", `admin_staff_delok_${id}`), button("Keep", `admin_staff_view_${id}`)],
+    [button("Remove Access", `admin_staff_delok_${id}`, "danger"), button("Keep", `admin_staff_view_${id}`)],
   ]);
 }
 
@@ -392,7 +451,7 @@ function showBroadcastPreview(ctx) {
   const { data } = getUserState(ctx.userId);
   if (!data.text) return input.startBroadcast(ctx);
   return show(ctx, `${heading("Preview")}\n\n${richText(data.text)}\n\n<b>Recipients: ${recipientCount()}</b>\nSend another message to replace the text.`, [
-    [button("Send Now", "admin_bc_send"), button("Cancel", "admin_cancel")],
+    [button("Send Now", "admin_bc_send", "success"), button("Cancel", "admin_cancel")],
   ]);
 }
 
@@ -421,7 +480,7 @@ function confirmAnnouncementSend(ctx, id) {
   const item = CONTENT_TYPES.ann.find(id);
   if (!item || !item.isActive) return showContentDetail(ctx, "ann", id);
   return show(ctx, `${heading("Send this announcement to all users?")}\n\n${formatAnnouncement(item, "english")}\n\n<b>Recipients: ${recipientCount()}</b>`, [
-    [button("Send Now", `admin_ann_sendok_${id}`), button("Cancel", `admin_ann_detail_${id}`)],
+    [button("Send Now", `admin_ann_sendok_${id}`, "success"), button("Cancel", `admin_ann_detail_${id}`)],
   ]);
 }
 
@@ -452,7 +511,7 @@ function showLogs(ctx, notice = "") {
 
 function confirmClearLogs(ctx) {
   return show(ctx, `${heading("Clear the activity log?")}\n\nAll stored entries will be deleted. This cannot be undone.`, [
-    [button("Clear Log", "admin_clear_logs_execute"), button("Keep", "admin_nav_logs")],
+    [button("Clear Log", "admin_clear_logs_execute", "danger"), button("Keep", "admin_nav_logs")],
   ]);
 }
 
@@ -497,6 +556,9 @@ const ROUTES = [
   [/^admin_choice_(\d+)$/, "view_dashboard", (ctx, m) => input.handleFieldButton(ctx, Number(m[1])), true],
   [/^admin_skip$/, "view_dashboard", (ctx) => input.handleFieldButton(ctx), true],
 
+  [/^admin_nav_overview$/, "manage_inquiries", (ctx) => showOverview(ctx)],
+  [/^admin_export_leads$/, "manage_inquiries", exportLeads],
+  [/^admin_lead_tell_(.+)$/, "manage_inquiries", (ctx, m) => inbox.tellStatus(ctx, m[1])],
   [/^admin_nav_leads$/, "manage_inquiries", (ctx) => inbox.showInbox(ctx, "lead")],
   [/^admin_nav_inquiries$/, "manage_inquiries", (ctx) => inbox.showInbox(ctx, "inq")],
   [/^admin_page_(lead|inq)_(\d+)$/, "manage_inquiries", (ctx, m) => inbox.showInbox(ctx, m[1], Number(m[2]))],

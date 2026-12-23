@@ -1,6 +1,7 @@
 const { loadJSON, saveJSON } = require("../utils/dataStore");
 const logger = require("../utils/logger");
 const { LEADS_FILE, QUOTES_FILE } = require("../utils/constants");
+const { createReference } = require("../utils/helpers");
 const { isConnected } = require("../utils/db");
 const Lead = require("../models/Lead");
 const { createCollection, mergeById } = require("./contentStore");
@@ -26,12 +27,13 @@ const getAllQuotes = () => quoteStore.get();
 async function createLead(data) {
   const now = new Date().toISOString();
   const lead = {
-    leadId: `lead_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    leadId: createReference("R", getLeadById),
     telegramId: Number(data.telegramId),
     customerName: data.customerName || "Customer",
     username: data.username || null,
     serviceType: data.serviceType || "General consultation",
     serviceId: data.serviceId || null,
+    businessType: data.businessType || "",
     projectDescription: data.projectDescription || "",
     budgetTimeline: data.budgetTimeline || data.budget || "Flexible",
     contactInfo: data.contactInfo || data.contact || "N/A",
@@ -98,7 +100,9 @@ function updateLead(leadId, changes) {
 }
 
 async function updateLeadStatus(leadId, newStatus) {
-  return LEAD_STATUSES.includes(newStatus) ? updateLead(leadId, { status: newStatus }) : null;
+  if (!LEAD_STATUSES.includes(newStatus)) return null;
+  const isFinal = newStatus === "won" || newStatus === "lost";
+  return updateLead(leadId, isFinal ? { status: newStatus, awaitingStaff: false } : { status: newStatus });
 }
 
 function recordLeadReply(leadId, text, staffId) {
@@ -108,7 +112,16 @@ function recordLeadReply(leadId, text, staffId) {
   return updateLead(leadId, {
     replies: [...(lead.replies || []), reply],
     status: !lead.status || lead.status === "new" ? "contacted" : lead.status,
+    awaitingStaff: false,
   });
+}
+
+/** A further message from the customer about their own request. */
+function recordLeadMessage(leadId, text) {
+  const lead = getLeadById(leadId);
+  if (!lead) return null;
+  const message = { text, from: "customer", sentAt: new Date().toISOString() };
+  return updateLead(leadId, { replies: [...(lead.replies || []), message], awaitingStaff: true });
 }
 
 function getLeadSummary() {
@@ -152,6 +165,7 @@ module.exports = {
   getLeadById,
   updateLeadStatus,
   recordLeadReply,
+  recordLeadMessage,
   getLeadSummary,
   getAllQuotes,
   syncLeadsWithDB,

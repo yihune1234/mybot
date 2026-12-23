@@ -5,6 +5,7 @@ const { ui, normalizeLang } = require("../services/i18nService");
 const { trackLanguageSelection } = require("../services/eventTracker");
 const views = require("../utils/uiComponents");
 const { openScreen } = require("./screens");
+const { getRequestDetail } = require("./requestScreens");
 const { isFormCallback, handleFormCallback } = require("./customerFormHandler");
 const { promptForMedia } = require("./mediaHandler");
 const { getStatsText } = require("./commandHandler");
@@ -13,6 +14,8 @@ const SCREEN_ACTIONS = {
   main_menu: "home",
   view_about: "about",
   view_services: "services",
+  view_solutions: "solutions",
+  view_requests: "requests",
   view_products: "products",
   view_portfolio: "projects",
   view_team: "team",
@@ -36,6 +39,7 @@ const LANGUAGE_ACTIONS = {
 
 /** Detail screens: button prefix, function that builds the screen, list to return to. */
 const DETAIL_ACTIONS = [
+  ["sol_view_", views.getSolutionDetail, "solutions", "services.not_found"],
   ["srv_view_", views.getServiceDetail, "services", "services.not_found"],
   ["prod_view_", views.getProductDetail, "products", "products.not_found"],
   ["port_view_", views.getProjectDetail, "projects", "projects.not_found"],
@@ -83,7 +87,7 @@ async function handleCallback(callbackQuery, bot) {
     return;
   }
 
-  const needsPrivateChat = isFormCallback(data) || data === "verify_media_prompt";
+  const needsPrivateChat = isFormCallback(data) || data === "verify_media_prompt" || data === "view_requests" || data.startsWith("req_");
   if (needsPrivateChat && !isPrivate) {
     await answer(bot, callbackQuery.id, { text: ui("form.private_only", lang), show_alert: true });
     return;
@@ -118,13 +122,13 @@ async function handleCallback(callbackQuery, bot) {
       await openScreen("services", ctx);
       return;
     }
-    await views.safeEditOrSend(bot, ctx.chatId, ctx.messageId, views.getServicesText(lang, category), views.getServicesKeyboard(lang, category));
+    await views.safeEditOrSend(bot, ctx.chatId, ctx.messageId, views.getServicesText(lang, category), views.getServicesKeyboard(lang, category), views.getBannerUrl("services", lang));
     return;
   }
 
   if (data.startsWith("ann_page_")) {
     const page = parseInt(data.slice("ann_page_".length), 10) || 0;
-    await views.safeEditOrSend(bot, ctx.chatId, ctx.messageId, views.getAnnouncementsText(lang), views.getAnnouncementsKeyboard(lang, page));
+    await views.safeEditOrSend(bot, ctx.chatId, ctx.messageId, views.getAnnouncementsText(lang), views.getAnnouncementsKeyboard(lang, page), views.getBannerUrl("announcements", lang));
     return;
   }
 
@@ -132,11 +136,19 @@ async function handleCallback(callbackQuery, bot) {
     if (!data.startsWith(prefix)) continue;
     const detail = buildDetail(data.slice(prefix.length), lang);
     if (detail) {
-      await views.safeEditOrSend(bot, ctx.chatId, ctx.messageId, detail.text, detail.keyboard);
+      await views.safeEditOrSend(bot, ctx.chatId, ctx.messageId, detail.text, detail.keyboard, views.getBannerUrl(listScreen, lang));
     } else {
       const back = { inline_keyboard: [[views.button(ui("nav.back", lang), `view_${listScreen === "projects" ? "portfolio" : listScreen}`), views.mainMenuButton(lang)]] };
       await views.safeEditOrSend(bot, ctx.chatId, ctx.messageId, ui(notFoundKey, lang), back);
     }
+    return;
+  }
+
+  const requestMatch = data.match(/^req_view_(lead|inq)_(.+)$/);
+  if (requestMatch) {
+    const detail = getRequestDetail(userId, requestMatch[1], requestMatch[2], lang);
+    const back = { inline_keyboard: [[views.button(ui("nav.my_requests", lang), "view_requests"), views.mainMenuButton(lang)]] };
+    await views.safeEditOrSend(bot, ctx.chatId, ctx.messageId, detail?.text || ui("requests.not_found", lang), detail?.keyboard || back);
     return;
   }
 

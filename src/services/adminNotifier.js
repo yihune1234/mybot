@@ -68,22 +68,34 @@ const notifySystem = (event, details) =>
 
 async function notifyQuoteRequest(lead) {
   const message =
-    `<b>New service request</b>\n${person(lead.telegramId, lead.customerName, lead.username)}\n\n` +
+    `<b>New service request</b>\n${person(lead.telegramId, lead.customerName, lead.username)}\n` +
+    `Reference: <code>${clip(lead.leadId)}</code>\n\n<blockquote>` +
     `<b>Service:</b> ${clip(lead.serviceType)}\n` +
+    `<b>Business type:</b> ${clip(lead.businessType || "Not given")}\n` +
     `<b>Requirements:</b> ${clip(lead.projectDescription, 1500)}\n` +
     `<b>Timeline or budget:</b> ${clip(lead.budgetTimeline)}\n` +
-    `<b>Contact:</b> ${clip(lead.contactInfo)}`;
+    `<b>Contact:</b> ${clip(lead.contactInfo)}</blockquote>`;
   await sendTo(getStaffIdsWithPermission("manage_inquiries"), message, {
-    inline_keyboard: [[{ text: "Open Request", callback_data: `admin_lead_detail_${lead.leadId}` }]],
+    inline_keyboard: [[{ text: "Open Request", style: "primary", callback_data: `admin_lead_detail_${lead.leadId}` }]],
   });
 }
 
 async function notifyInquiry(inquiry) {
   const message =
     `<b>New ${clip(inquiry.type)}</b>\n${person(inquiry.telegramId, inquiry.customerName, inquiry.username)}\n` +
-    `Reference: <code>${clip(inquiry.id)}</code>\n\n${clip(inquiry.message, 1500)}`;
+    `Reference: <code>${clip(inquiry.id)}</code>\n\n<blockquote>${clip(inquiry.message, 1500)}</blockquote>`;
   await sendTo(getStaffIdsWithPermission("manage_inquiries"), message, {
-    inline_keyboard: [[{ text: "Open and Reply", callback_data: `admin_inq_detail_${inquiry.id}` }]],
+    inline_keyboard: [[{ text: "Open and Reply", style: "primary", callback_data: `admin_inq_detail_${inquiry.id}` }]],
+  });
+}
+
+/** The customer added a message to a request they sent earlier. */
+async function notifyCustomerMessage(request, text) {
+  const message =
+    `<b>New message about a request</b>\n${person(request.telegramId, request.customerName, request.username)}\n` +
+    `Reference: <code>${clip(request.id)}</code>\n\n<blockquote>${clip(text, 1500)}</blockquote>`;
+  await sendTo(getStaffIdsWithPermission("manage_inquiries"), message, {
+    inline_keyboard: [[{ text: "Open and Reply", style: "primary", callback_data: `admin_${request.kind}_detail_${request.id}` }]],
   });
 }
 
@@ -107,5 +119,6 @@ module.exports = {
   notifySystem,
   notifyQuoteRequest,
   notifyInquiry,
+  notifyCustomerMessage,
   notifyAIHandledInquiry,
 };

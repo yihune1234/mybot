@@ -32,7 +32,9 @@
       "verify_media": "Check Image Origin",
       "previous": "Previous",
       "next": "Next",
-      "help": "Help"
+      "help": "Help",
+      "my_requests": "My Requests",
+      "solutions": "Find a Solution for My Business"
     },
     "language": {
       "prompt": "Please select your preferred language.",
@@ -136,11 +138,11 @@
       "problem": "We are sorry that something is not working as expected. Please describe the problem to our team, and we will reply to you in this chat."
     },
     "quote": {
-      "step": "Service Request - Step {{step}} of 4",
+      "step": "Service Request",
       "q1": "Which service do you need? Select a category, or write the service in your own words.",
       "selected": "Selected service",
       "q2": "Please describe what you would like to achieve and the main features you need.",
-      "q3": "What is your expected timeline or budget?",
+      "q3": "When would you like to start? Select an option, or write your timeline and budget in your own words.",
       "q3_skip": "Not decided yet",
       "q4": "How should our team contact you? Send a phone number, an email address or a Telegram username.",
       "use_telegram": "Contact me in this chat",
@@ -150,7 +152,14 @@
       "f_description": "Requirements",
       "f_budget": "Timeline or budget",
       "f_contact": "Contact",
-      "sent": "<b>Your service request has been received.</b>\n\nReference: <code>{{reference}}</code>\n\nThank you for considering Ariiti Tech. Our team will review your request and contact you."
+      "sent": "<b>Your service request has been received.</b>\n\nReference: <code>{{reference}}</code>\n\nThank you for considering Ariiti Tech. Our team will review your request and contact you. You can follow its status under My Requests.",
+      "progress": "Step {{step}} of {{total}}",
+      "q_business": "What type of business or organization is this for? Select one, or write it in your own words.",
+      "time_now": "As soon as possible",
+      "time_quarter": "Within 3 months",
+      "time_later": "Later",
+      "f_business": "Business type",
+      "edit_hint": "To correct an answer, select it below."
     },
     "form": {
       "cancelled": "The form was cancelled. Nothing was sent.",
@@ -177,7 +186,7 @@
       "identity": "This is the official digital assistant of Ariiti Tech. It is an automated service that provides company information and passes your questions and requests to our team."
     },
     "help": {
-      "text": "<b>Available commands</b>\n\n/start - Open the main menu\n/about - Company background, vision, mission, values and leadership\n/services - Our services\n/projects - Our projects\n/team - Our team\n/contact - Contact details\n/support - Ask a question or share feedback\n/quote - Request a service\n/announcements - Updates and opportunities\n/language - Change the language\n/cancel - Cancel the current form\n/help - Show this list\n\n<b>Additional tools</b>\n\n/products - Digital products\n/channels - Official channels\n/verify - Check the origin of an image\n/weather, /remind - Weather and reminders\n/stats, /forget - View your activity or clear the conversation history",
+      "text": "<b>Available commands</b>\n\n/start - Open the main menu\n/about - Company background, vision, mission, values and leadership\n/services - Our services\n/projects - Our projects\n/team - Our team\n/contact - Contact details\n/support - Ask a question or share feedback\n/quote - Request a service\n/requests - Follow your requests and our replies\n/announcements - Updates and opportunities\n/language - Change the language\n/cancel - Cancel the current form\n/help - Show this list\n\n<b>Additional tools</b>\n\n/products - Digital products\n/channels - Official channels\n/verify - Check the origin of an image\n/weather, /remind - Weather and reminders\n/stats, /forget - View your activity or clear the conversation history",
       "stats": "Your Activity",
       "forget": "Clear History"
     },
@@ -203,6 +212,48 @@
       "oversized": "The file is too large. The maximum size is 20 MB.",
       "failed": "The file could not be checked. Please try again.",
       "another": "Check Another Image"
+    },
+    "solutions": {
+      "title": "Solutions by Business Type",
+      "intro": "What type of business or organization do you have? We will show you the services to start with.",
+      "suggested": "These services are a good starting point. Select one to see its details, or tell us what you need.",
+      "other_types": "Other Business Types"
+    },
+    "business": {
+      "retail": "Shop or Supermarket",
+      "restaurant": "Restaurant or Café",
+      "wholesale": "Wholesale or Distribution",
+      "office": "Office or Service Company",
+      "organization": "School or Organization",
+      "startup": "New Business or Idea"
+    },
+    "requests": {
+      "title": "My Requests",
+      "intro": "Your service requests, questions and feedback. Select one to see its status and our replies.",
+      "empty": "You have not sent any requests yet. When you do, you can follow their status here.",
+      "not_found": "This request could not be found.",
+      "latest": "The most recent {{count}} are shown.",
+      "type_question": "Question",
+      "type_feedback": "Feedback",
+      "status": "Status",
+      "date": "Sent on",
+      "conversation": "Conversation",
+      "you": "You",
+      "write": "Write to Our Team",
+      "write_prompt": "Please write everything in one message. It will be added to your request.",
+      "write_sent": "Your message was added to the request. Our team will reply to you in this chat.",
+      "open": "Open Request",
+      "update": "<b>Update on your request</b>\nReference: <code>{{reference}}</code>\n\n{{service}}\nStatus: <b>{{status}}</b>"
+    },
+    "status": {
+      "new": "Received",
+      "contacted": "In discussion",
+      "qualified": "Under review",
+      "proposal": "Proposal prepared",
+      "won": "Confirmed",
+      "lost": "Closed",
+      "answered": "Answered",
+      "closed": "Closed"
     }
   }
 }

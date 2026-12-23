@@ -1,5 +1,6 @@
 const views = require("../utils/uiComponents");
 const { ui } = require("../services/i18nService");
+const { getRequestsText, getRequestsKeyboard } = require("./requestScreens");
 const { isStaff } = require("../services/rbacService");
 
 /**
@@ -13,6 +14,8 @@ const SCREENS = {
   },
   about: { text: views.getAboutText, keyboard: views.getAboutKeyboard },
   services: { text: (lang) => views.getServicesText(lang), keyboard: (lang) => views.getServicesKeyboard(lang) },
+  solutions: { text: views.getSolutionsText, keyboard: views.getSolutionsKeyboard },
+  requests: { text: getRequestsText, keyboard: getRequestsKeyboard, isPersonal: true },
   products: { text: views.getProductsText, keyboard: views.getProductsKeyboard },
   projects: { text: views.getPortfolioText, keyboard: views.getPortfolioKeyboard },
   team: { text: views.getTeamText, keyboard: views.getTeamKeyboard },
@@ -37,12 +40,17 @@ const SCREENS = {
 async function openScreen(name, ctx) {
   const screen = SCREENS[name];
   if (!screen) return false;
+  if (screen.isPersonal && ctx.isPrivate === false) {
+    await views.sendScreen(ctx.bot, ctx.chatId, ui("form.private_only", ctx.lang));
+    return true;
+  }
   await views.safeEditOrSend(
     ctx.bot,
     ctx.chatId,
     ctx.messageId || null,
     screen.text(ctx.lang, ctx),
-    screen.keyboard(ctx.lang, ctx)
+    screen.keyboard(ctx.lang, ctx),
+    views.getBannerUrl(name, ctx.lang)
   );
   return true;
 }

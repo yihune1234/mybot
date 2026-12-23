@@ -18,6 +18,7 @@ const { getPublishedAnnouncements, getAllAnnouncements } = require("./src/servic
 const { getAllTeam } = require("./src/services/teamService");
 const { blockUser, isBlocked } = require("./src/services/blockService");
 const { FOUNDER_TITLE } = require("./src/config/companyDefaults");
+const { enableBanners } = require("./src/services/bannerService");
 const { PUBLIC_COMMANDS, STAFF_COMMANDS } = require("./src/services/commandMenuService");
 
 const ADMIN = 7458921957;
@@ -99,7 +100,8 @@ async function crawl(userId, start, skip = () => false) {
     const home = last(await press(101, "lang_switch_english"));
     assert.ok(home.text.includes("official digital communication channel of Ariiti Tech"));
     assert.deepStrictEqual(actionsOf(home), [
-      "main_menu", "view_about", "view_services", "view_portfolio", "view_team", "view_contact", "view_support", "view_announcements", "switch_lang",
+      "start_quote", "view_services", "view_portfolio", "view_about", "view_team", "view_support", "view_contact", "view_announcements",
+      "view_requests", "main_menu", "switch_lang",
     ]);
   });
 
@@ -159,7 +161,8 @@ async function crawl(userId, start, skip = () => false) {
   });
 
   await test("Service request: validation, review, one submission, staff alert", async () => {
-    await press(101, "quote_service_srv_pos");
+    assert.ok(last(await press(101, "quote_service_srv_pos")).text.includes("Step 2 of 5"));
+    await press(101, "quote_business_retail");
     assert.ok(last(await say(101, "abc")).text.includes("at least 5"));
     assert.ok(last(await say(101, "x".repeat(1501))).text.includes("too long"));
     assert.ok(last(await say(101, "", { text: undefined, sticker: {} })).text.includes("text message"));
@@ -175,6 +178,30 @@ async function crawl(userId, start, skip = () => false) {
     assert.ok(bot.sent.some((m) => m.chatId === ADMIN && m.text.includes("New service request")));
     await press(101, "form_submit");
     assert.strictEqual(getAllLeads().length, 1, "A second tap must not send it again");
+    const [lead] = getAllLeads();
+    assert.ok(/^R-[A-Z0-9]{6}$/.test(lead.leadId) && confirmation.text.includes(lead.leadId));
+    assert.deepStrictEqual([lead.serviceId, lead.businessType], ["srv_pos", "Shop or Supermarket"]);
+  });
+
+  await test("Service request: answers by button, and correcting one answer keeps the others", async () => {
+    assert.ok(last(await press(105, "start_quote")).text.includes("Step 1 of 5"));
+    await press(105, "quote_service_software");
+    await say(105, "A small bakery");
+    await say(105, "Online orders and stock");
+    await press(105, "quote_time_quarter");
+    let review = last(await press(105, "quote_contact_chat"));
+    for (const text of ["A small bakery", "Within 3 months", "@user_105"]) assert.ok(review.text.includes(text), text);
+    assert.ok(last(await press(105, "quote_edit_description")).text.includes("Step 3 of 5"));
+    review = last(await say(105, "Online orders only"));
+    assert.ok(review.text.includes("Online orders only") && review.text.includes("A small bakery") && actionsOf(review).includes("form_submit"));
+    await press(105, "form_cancel");
+    assert.ok(last(await press(105, "quote_edit_budget")).text.includes("Step") === false, "A closed form cannot be edited");
+    assert.strictEqual(getAllLeads().length, 1);
+
+    assert.ok(last(await press(105, "sol_view_restaurant")).text.includes("Restaurant"));
+    await press(105, "quote_business_restaurant");
+    assert.ok(last(await press(105, "quote_service_software")).text.includes("Step 3 of 5"), "The known business type is not asked again");
+    await press(105, "form_cancel");
   });
 
   await test("Question and feedback: saved with a reference and sent to staff", async () => {
@@ -274,7 +301,7 @@ async function crawl(userId, start, skip = () => false) {
 
   let adminActions;
   await test("Every admin button works for an administrator", async () => {
-    const skip = (a) => !a.startsWith("admin_") || /delok|_execute|_send|restart|staff_role/.test(a);
+    const skip = (a) => !a.startsWith("admin_") || /delok|_execute|_send|_export|restart|staff_role/.test(a);
     adminActions = await crawl(ADMIN, "admin_nav_main", skip);
     assert.ok(adminActions.size > 150, `Only ${adminActions.size} admin buttons were reached`);
     for (const command of Object.keys(COMMANDS)) assert.ok((await say(ADMIN, `/${command}`)).length, `/${command} gave no response`);
@@ -443,6 +470,76 @@ async function crawl(userId, start, skip = () => false) {
     bot.failFor.clear();
     await press(SUPPORT, `admin_lead_status_won_${lead.leadId}`);
     assert.strictEqual(lead.status, "won");
+  });
+
+  await test("My Requests: customers follow only their own requests and can write again", async () => {
+    const lead = getAllLeads().find((l) => l.telegramId === 101);
+    const open = `req_view_lead_${lead.leadId}`;
+    assert.ok(actionsOf(last(await say(101, "/requests"))).includes(open));
+    assert.ok(last(await say(101, "status of my request")).text.includes("My Requests"));
+    assert.ok(last(await press(101, open)).text.includes("Confirmed"));
+
+    for (const action of [open, `req_write_lead_${lead.leadId}`]) {
+      assert.ok(last(await press(105, action)).text.includes("could not be found"), "Another customer's request stays private");
+    }
+    assert.ok(last(await press(105, "view_requests")).text.includes("not sent any requests"));
+    assert.ok(last(await say(101, "/requests", { chat: { id: -900, type: "group" } })).text.includes("private chat"));
+
+    await press(101, `req_write_lead_${lead.leadId}`);
+    await say(101, "Please add <barcode> & stock");
+    assert.ok(bot.sent.some((m) => m.chatId === SUPPORT && m.text.includes("&lt;barcode&gt;") && m.text.includes(lead.leadId)));
+    assert.strictEqual(bot.sent.filter((m) => m.chatId === ADMIN && m.text.includes("&lt;barcode&gt;")).length, 1, "One alert, not two");
+    assert.ok(last(await press(101, open)).text.includes("&lt;barcode&gt;"));
+    const inbox = last(await press(SUPPORT, "admin_nav_leads"));
+    assert.ok(buttonsOf(inbox).some((b) => b.text.startsWith("New message")));
+
+    await press(SUPPORT, `admin_lead_reply_${lead.leadId}`);
+    await say(SUPPORT, "It is included.");
+    await press(SUPPORT, "admin_reply_send");
+    const reply = bot.sent.find((m) => m.chatId === 101);
+    assert.ok(actionsOf(reply).includes(`req_write_lead_${lead.leadId}`));
+    assert.ok(last(await press(101, open)).text.includes("It is included."));
+    assert.ok(!buttonsOf(last(await press(SUPPORT, "admin_nav_leads"))).some((b) => b.text.startsWith("New message")));
+
+    for (let i = 0; i < 14; i++) {
+      await press(101, `req_write_lead_${lead.leadId}`);
+      await say(101, "OK");
+    }
+    assert.ok(last(await press(101, `req_write_lead_${lead.leadId}`)).text.includes("in an hour"));
+  });
+
+  await test("Staff send a status to the customer, and see and download the figures", async () => {
+    const lead = getAllLeads().find((l) => l.telegramId === 101);
+    await press(SUPPORT, `admin_lead_status_proposal_${lead.leadId}`);
+    assert.ok(!bot.sent.some((m) => m.chatId === 101), "Changing the status alone informs nobody");
+    await press(SUPPORT, `admin_lead_tell_${lead.leadId}`);
+    assert.ok(bot.sent.some((m) => m.chatId === 101 && m.text.includes("Proposal prepared") && m.text.includes(lead.leadId)));
+    bot.failFor.add(101);
+    assert.ok(last(await press(SUPPORT, `admin_lead_tell_${lead.leadId}`)).text.includes("not delivered"));
+    bot.failFor.clear();
+
+    assert.ok(last(await press(SUPPORT, "admin_nav_overview")).text.includes("All time: 1"));
+    lead.projectDescription = '=HYPERLINK("x")';
+    bot.documents.length = 0;
+    await press(SUPPORT, "admin_export_leads");
+    const csv = bot.documents[0].content.toString("utf8");
+    assert.strictEqual(bot.documents[0].chatId, SUPPORT);
+    assert.ok(csv.includes(lead.leadId) && csv.includes(`"'=HYPERLINK(""x"")"`), "Customer text must not run as a formula");
+    await press(EDITOR, "admin_export_leads");
+    assert.ok(bot.answers[0].text.includes("Access Denied") && bot.documents.length === 1);
+  });
+
+  await test("Banners: shown above the main screens in the customer's language, off without a public address", async () => {
+    const preview = (message) => message.options.link_preview_options && JSON.parse(message.options.link_preview_options);
+    assert.strictEqual(preview(last(await press(101, "main_menu"))), undefined);
+    enableBanners("https://bot.example.com");
+    assert.ok(preview(last(await press(101, "main_menu"))).url.startsWith("https://bot.example.com/banners/home-en.jpg?v="));
+    await press(203, "lang_switch_amharic");
+    for (const [action, name] of Object.entries({ view_services: "services", view_requests: "requests", view_solutions: "solutions", start_quote: "quote" })) {
+      const shown = preview(last(await press(203, action)));
+      assert.ok(shown.url.includes(`/banners/${name}-am.jpg`) && shown.show_above_text, action);
+    }
+    enableBanners("");
   });
 
   await test("Admin access: add by username, change the role, remove, protect the primary account", async () => {

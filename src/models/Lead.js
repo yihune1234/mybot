@@ -36,6 +36,14 @@ const LeadSchema = new mongoose.Schema(
       type: String,
       required: true
     },
+    businessType: {
+      type: String,
+      default: ""
+    },
+    awaitingStaff: {
+      type: Boolean,
+      default: false
+    },
     projectDescription: {
       type: String,
       default: ""

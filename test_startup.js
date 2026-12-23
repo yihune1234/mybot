@@ -121,6 +121,19 @@ const pass = (text) => console.log(`PASS  ${text}`);
 
   const health = await fetch(`http://127.0.0.1:${PORT}/`).then((r) => r.json());
   assert.strictEqual(health.status, "ok");
+
+  await post(press(ADMIN, "main_menu"), secret);
+  const home = await until(() => calls.find((c) => c.params.link_preview_options), "a screen with a banner");
+  const banner = new URL(JSON.parse(home.params.link_preview_options).url);
+  assert.strictEqual(banner.origin, "https://bot.example.com");
+  const image = await fetch(`http://127.0.0.1:${PORT}${banner.pathname}${banner.search}`);
+  assert.deepStrictEqual([image.status, image.headers.get("content-type")], [200, "image/jpeg"]);
+  assert.ok((await image.arrayBuffer()).byteLength > 5000);
+  for (const name of ["none-en.jpg", "../../package.json", "%2e%2e/%2e%2e/package.json"]) {
+    assert.notStrictEqual((await fetch(`http://127.0.0.1:${PORT}/banners/${name}`)).headers.get("content-type"), "image/jpeg");
+  }
+  assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/banners/%2e%2e%2f%2e%2e%2fpackage.json`)).status, 404);
+  pass("Banners are served from the bot's own address, and no other files are");
   bot.kill("SIGTERM");
   assert.strictEqual(await bot.exited, 0);
   assert.ok(JSON.parse(fs.readFileSync(path.join(DATA_DIR, "users.json"))).some((u) => u.id === ADMIN));

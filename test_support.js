@@ -12,7 +12,8 @@ process.env.DATA_DIR = DATA_DIR;
 for (const name of ["MONGO_URI", "ADMIN_CHAT_ID", "GEMINI_API_KEY", "GOOGLE_API_KEY", "WEATHER_API_KEY"]) delete process.env[name];
 process.on("exit", () => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
 
-const ALLOWED_TAGS = ["b", "i", "code"];
+const ALLOWED_TAGS = ["b", "i", "code", "pre", "blockquote"];
+const BUTTON_STYLES = ["primary", "success", "danger"];
 
 /** Applies the Telegram rules that make a message fail: tags, entities, length and buttons. */
 function validateMessage(text, options = {}) {
@@ -24,7 +25,10 @@ function validateMessage(text, options = {}) {
     for (const [, closing, tag] of text.matchAll(/<(\/?)([^>]*)>/g)) {
       assert.ok(ALLOWED_TAGS.includes(tag), `Tag <${tag}> is not allowed in: ${text}`);
       if (closing) assert.strictEqual(open.pop(), tag, `Tags are not balanced in: ${text}`);
-      else open.push(tag);
+      else {
+        assert.ok(tag !== "blockquote" || !open.includes("blockquote"), `Telegram does not allow a quote inside a quote: ${text}`);
+        open.push(tag);
+      }
     }
     assert.strictEqual(open.length, 0, `A tag is not closed in: ${text}`);
     visible = text.replace(/<[^>]*>/g, "");
@@ -38,6 +42,7 @@ function validateMessage(text, options = {}) {
 
   for (const button of (options.reply_markup?.inline_keyboard || []).flat()) {
     assert.ok(button.text?.trim(), "A button must have text");
+    if ("style" in button) assert.ok(BUTTON_STYLES.includes(button.style), `Bad button style: ${button.style}`);
     assert.ok(!/^ui\./.test(button.text), `Button text is not translated: ${button.text}`);
     if (button.url) assert.ok(new URL(button.url).protocol.startsWith("http"), `Bad link: ${button.url}`);
     else assert.ok(Buffer.byteLength(button.callback_data) <= 64, `Button data is too long: ${button.callback_data}`);
@@ -67,6 +72,12 @@ function createFakeBot() {
       if (options.text) assert.ok(options.text.length <= 200, `Alert is too long: ${options.text}`);
       bot.answers.push({ id, ...options });
       return true;
+    },
+    documents: [],
+    sendDocument: async (chatId, content, options, file) => {
+      assert.ok(Buffer.isBuffer(content) && file.filename);
+      bot.documents.push({ chatId: Number(chatId), content, options, file });
+      return { message_id: nextId++ };
     },
     sendChatAction: async () => true,
     setMyCommands: async () => true,

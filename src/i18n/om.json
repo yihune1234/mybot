@@ -32,7 +32,9 @@
       "verify_media": "Madda Suuraa Qoradhaa",
       "previous": "Kan Duraa",
       "next": "Itti Aanu",
-      "help": "Gargaarsa"
+      "help": "Gargaarsa",
+      "my_requests": "Gaaffiiwwan Koo",
+      "solutions": "Daldala Kootiif Furmaata Barbaadi"
     },
     "language": {
       "prompt": "Maaloo afaan filattan filadhaa.",
@@ -136,11 +138,11 @@
       "problem": "Rakkoo isin mudateef dhiifama gaafanna. Maaloo rakkicha garee keenyaaf ibsaa; asuma irratti deebii isinii kennina."
     },
     "quote": {
-      "step": "Gaaffii Tajaajilaa - Tarkaanfii {{step}}/4",
+      "step": "Gaaffii Tajaajilaa",
       "q1": "Tajaajila kam barbaaddu? Ramaddii filadhaa ykn jecha keessaniin barreessaa.",
       "selected": "Tajaajila filatame",
       "q2": "Maaloo maal galmaan ga'uu akka barbaaddanii fi amaloota ijoo isin barbaachisan ibsaa.",
-      "q3": "Yeroo ykn baajanni isin eegdan hammam?",
+      "q3": "Yoom jalqabuu barbaaddu? Filannoo tokko filadhaa, ykn yeroo fi baajata keessan jecha keessaniin barreessaa.",
       "q3_skip": "Hanga ammaatti hin murteessine",
       "q4": "Gareen keenya akkamitti isin quunnamu? Lakkoofsa bilbilaa, teessoo imeelii ykn maqaa fayyadamaa Telegram ergaa.",
       "use_telegram": "Asuma irratti na quunnamaa",
@@ -150,7 +152,14 @@
       "f_description": "Fedhii",
       "f_budget": "Yeroo ykn baajata",
       "f_contact": "Quunnamtii",
-      "sent": "<b>Gaaffiin tajaajila keessanii nu ga'eera.</b>\n\nLakkoofsa wabii: <code>{{reference}}</code>\n\nAriiti Tech filachuu keessaniif galatoomaa. Gareen keenya gaaffii keessan ilaalee isin quunnama."
+      "sent": "<b>Gaaffiin tajaajilaa keessan nu ga'eera.</b>\n\nLakkoofsa wabii: <code>{{reference}}</code>\n\nAriiti Tech filachuu keessaniif galatoomaa. Gareen keenya gaaffii keessan ilaalee isin quunnama. Haala isaa Gaaffiiwwan Koo jalatti hordofuu dandeessu.",
+      "progress": "Tarkaanfii {{step}} / {{total}}",
+      "q_business": "Kun gosa daldalaa ykn dhaabbata akkamiitiif? Tokko filadhaa, ykn jecha keessaniin barreessaa.",
+      "time_now": "Hanga danda'ametti dafee",
+      "time_quarter": "Ji'a 3 keessatti",
+      "time_later": "Booda",
+      "f_business": "Gosa daldalaa",
+      "edit_hint": "Deebii sirreessuuf, armaan gaditti filadhaa."
     },
     "form": {
       "cancelled": "Unki haqameera. Wanti ergame hin jiru.",
@@ -177,7 +186,7 @@
       "identity": "Kun gargaaraa dijitaalaa ofiisalaa Ariiti Tech ti. Tajaajila ofumaan hojjetu yoo ta'u, odeeffannoo dhaabbataa kenna, gaaffii fi fedhii keessanis garee keenyaaf dabarsa."
     },
     "help": {
-      "text": "<b>Ajajoota jiran</b>\n\n/start - Fuula jalqabaa banuu\n/about - Seenduubee, mul'ata, ergama, duudhaalee fi hoggansa\n/services - Tajaajila keenya\n/projects - Pirojektoota keenya\n/team - Garee keenya\n/contact - Odeeffannoo quunnamtii\n/support - Gaaffii gaafachuu ykn yaada kennuu\n/quote - Tajaajila gaafachuu\n/announcements - Odeeffannoo fi carraawwan\n/language - Afaan jijjiiruu\n/cancel - Unka amma jiru haquu\n/help - Tarree kana agarsiisuu\n\n<b>Meeshaalee dabalataa</b>\n\n/products - Oomishaalee dijitaalaa\n/channels - Chaanaloota ofiisalaa\n/verify - Madda suuraa qorachuu\n/weather, /remind - Haala qilleensaa fi yaadachiisa\n/stats, /forget - Sochii keessan ilaaluu ykn seenaa haasaa haquu",
+      "text": "<b>Ajajoota jiran</b>\n\n/start - Fuula jalqabaa banuu\n/about - Seenduubee, mul'ata, ergama, duudhaalee fi hoggansa\n/services - Tajaajila keenya\n/projects - Pirojektoota keenya\n/team - Garee keenya\n/contact - Odeeffannoo quunnamtii\n/support - Gaaffii gaafachuu ykn yaada kennuu\n/quote - Tajaajila gaafachuu\n/requests - Gaaffii keessanii fi deebii keenya hordofaa\n/announcements - Odeeffannoo fi carraawwan\n/language - Afaan jijjiiruu\n/cancel - Unka amma jiru haquu\n/help - Tarree kana agarsiisuu\n\n<b>Meeshaalee dabalataa</b>\n\n/products - Oomishaalee dijitaalaa\n/channels - Chaanaloota ofiisalaa\n/verify - Madda suuraa qorachuu\n/weather, /remind - Haala qilleensaa fi yaadachiisa\n/stats, /forget - Sochii keessan ilaaluu ykn seenaa haasaa haquu",
       "stats": "Sochii Keessan",
       "forget": "Seenaa Haqi"
     },
@@ -203,6 +212,48 @@
       "oversized": "Faayilichi baay'ee guddaadha. Hangi olaanaan 20 MB dha.",
       "failed": "Faayilicha qorachuun hin danda'amne. Maaloo irra deebi'aa yaalaa.",
       "another": "Suuraa Biraa Qoradhaa"
+    },
+    "solutions": {
+      "title": "Furmaata Gosa Daldalaatiin",
+      "intro": "Gosa daldalaa ykn dhaabbataa akkamii qabdu? Tajaajiloota irraa jalqabdan isinitti agarsiifna.",
+      "suggested": "Tajaajilli kun jalqabbii gaarii dha. Bal'ina isaa ilaaluuf tokko filadhaa, ykn waan isin barbaachisu nutti himaa.",
+      "other_types": "Gosa Daldalaa Biroo"
+    },
+    "business": {
+      "retail": "Suuqii ykn Suppermaarketii",
+      "restaurant": "Mana Nyaataa ykn Kaaffee",
+      "wholesale": "Jumlaa ykn Raabsaa",
+      "office": "Waajjira ykn Dhaabbata Tajaajilaa",
+      "organization": "Mana Barumsaa ykn Dhaabbata",
+      "startup": "Daldala ykn Yaada Haaraa"
+    },
+    "requests": {
+      "title": "Gaaffiiwwan Koo",
+      "intro": "Gaaffii tajaajilaa, gaaffii fi yaada keessan. Haala isaa fi deebii keenya ilaaluuf tokko filadhaa.",
+      "empty": "Hanga ammaatti gaaffii hin ergine. Yeroo ergitan, haala isaa asitti hordofuu dandeessu.",
+      "not_found": "Gaaffiin kun hin argamne.",
+      "latest": "Kan dhiyoo {{count}} agarsiifamaniiru.",
+      "type_question": "Gaaffii",
+      "type_feedback": "Yaada",
+      "status": "Haala",
+      "date": "Guyyaa ergame",
+      "conversation": "Waliin dubbii",
+      "you": "Isin",
+      "write": "Garee Keenyaaf Barreessi",
+      "write_prompt": "Maaloo ergaa keessan ergaa tokkoon barreessaa. Gaaffii keessan irratti dabalama.",
+      "write_sent": "Ergaan keessan gaaffii irratti dabalameera. Gareen keenya chat kana keessatti isiniif deebisa.",
+      "open": "Gaaffii Bani",
+      "update": "<b>Odeeffannoo haaraa gaaffii keessanii</b>\nLakkoofsa wabii: <code>{{reference}}</code>\n\n{{service}}\nHaala: <b>{{status}}</b>"
+    },
+    "status": {
+      "new": "Nu ga'eera",
+      "contacted": "Mari'atamaa jira",
+      "qualified": "Ilaalamaa jira",
+      "proposal": "Yaadni hojii qophaa'eera",
+      "won": "Mirkanaa'eera",
+      "lost": "Cufameera",
+      "answered": "Deebi'eera",
+      "closed": "Cufameera"
     }
   }
 }

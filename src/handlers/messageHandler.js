@@ -39,6 +39,7 @@ const {
   INTENT_QUOTE,
   INTENT_CONTACT,
   INTENT_SUPPORT,
+  INTENT_REQUESTS,
   INTENT_ANNOUNCEMENTS,
   INTENT_GREETING,
   INTENT_HELP,
@@ -58,6 +59,7 @@ const TOPICS = {
   [INTENT_TEAM]: ["team", "nav.team", "view_team"],
   [INTENT_CONTACT]: ["contact", "nav.contact", "view_contact"],
   [INTENT_SUPPORT]: ["support", "nav.support", "view_support"],
+  [INTENT_REQUESTS]: ["requests", "nav.my_requests", "view_requests"],
   [INTENT_ANNOUNCEMENTS]: ["announcements", "nav.announcements", "view_announcements"],
   [INTENT_QUOTE]: [null, "nav.request_service", "start_quote"],
 };
@@ -179,7 +181,7 @@ async function handleMessage(msg, bot) {
 async function routeCommand({ command, args }, msg, ctx) {
   if (await handleAdminCommand(command, args, ctx)) return;
 
-  if (!ctx.isPrivate && ["quote", "verify"].includes(command)) {
+  if (!ctx.isPrivate && ["quote", "verify", "requests"].includes(command)) {
     await sendScreen(ctx.bot, ctx.chatId, ui("form.private_only", ctx.lang));
     return;
   }
