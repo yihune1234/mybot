@@ -74,7 +74,7 @@ function addMemory(userId, role, text) {
   schedule(MEMORY_FILE, memories);
 }
 
-function generateSummary(messages, previousSummary) {
+function generateSummary(messages, _previousSummary) {
   const topics = new Set();
   const userMessages = messages.filter((m) => m.role === "user").map((m) => m.text);
   for (const msg of userMessages) {

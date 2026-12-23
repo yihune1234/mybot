@@ -4,6 +4,7 @@ const logger = require("../utils/logger");
 const {
   INTENT_SERVICES,
   INTENT_PORTFOLIO,
+  INTENT_CHANNELS,
   INTENT_QUOTE,
   INTENT_CONTACT,
   INTENT_GREETING,
@@ -133,6 +134,19 @@ const INTENT_DEFINITIONS = {
       "repo", "repos", "repository", "repositories", "experience", "built", "showcase",
       "hojii", "hojiilee", "pirojektii", "pirojektiiwwan", "muuxannoo", "agarsiisa",
       "ፖርትፎሊዮ", "ስራዎች", "ሥራዎች", "ፕሮጀክት", "ፕሮጀክቶች", "ጊትሃብ", "ማሳያ", "ምሳሌ"
+    ],
+  },
+
+  [INTENT_CHANNELS]: {
+    name: INTENT_CHANNELS,
+    phrases: [
+      "official channels", "social media", "telegram channel", "your channel", "follow you", "facebook page",
+      "karaa ofiisalaa", "chaanaalii telegraamii", "miidiyaa hawaasaa",
+      "ይፋዊ ቻናሎች", "የቴሌግራም ቻናል", "ማህበራዊ ሚዲያ"
+    ],
+    keywords: [
+      "channel", "channels", "social", "facebook", "telegram channel", "subscribe", "follow",
+      "chaanaalii", "ቻናል", "ቻናሎች", "ፌስቡክ"
     ],
   },
 
@@ -392,7 +406,7 @@ function parseIntent(rawText) {
               scores[intentName] += 0.9 * dist;
               matchedWords[intentName].add(kw);
             }
-          } catch (_) {}
+          } catch {}
         }
       }
     }
@@ -413,7 +427,7 @@ function parseIntent(rawText) {
         scores[bayesTop] += 1.0 * bayesConfidence;
       }
     }
-  } catch (_) {}
+  } catch {}
 
   // 4. Find highest scoring intent
   let topIntent = "unknown";
@@ -483,7 +497,7 @@ function analyzeSentiment(text) {
       negative: result.negative,
       positive: result.positive,
     };
-  } catch (err) {
+  } catch {
     return { score: 0, comparative: 0, negative: [], positive: [] };
   }
 }

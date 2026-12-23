@@ -28,7 +28,6 @@ function scanBinaryC2PA(buffer) {
   if (!buffer || !Buffer.isBuffer(buffer)) return null;
 
   const rawLatin1 = buffer.toString("latin1");
-  const rawUtf8 = buffer.toString("utf8", 0, Math.min(buffer.length, 500000)); // check first 500KB
 
   const hasJumb = buffer.includes(Buffer.from("jumb")) || rawLatin1.includes("jumb");
   const hasC2PAIdentifier =

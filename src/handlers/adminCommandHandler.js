@@ -1,8 +1,8 @@
 const logger = require("../utils/logger");
-const { escapeHTML, richText, formatDate } = require("../utils/helpers");
+const { escapeHTML, formatDate } = require("../utils/helpers");
 const { ui } = require("../services/i18nService");
 const { isStaff, hasPermission } = require("../services/rbacService");
-const { getRecentLogs, getLogsByCategory, clearLogs, logAdminAction } = require("../services/actionLogService");
+const { getRecentLogs, getLogsByCategory, logAdminAction } = require("../services/actionLogService");
 const { getStats: getTrackerStats, trackSystemEvent } = require("../services/eventTracker");
 const { blockUser, unblockUser, isBlocked, getBlockedUsers } = require("../services/blockService");
 const { getAllUsers, findUser, getGlobalStats } = require("../services/userService");

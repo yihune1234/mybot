@@ -1,6 +1,6 @@
 require("./test_support");
 const assert = require("assert");
-const { verifyMediaBuffer, scanBinaryC2PA, scanSynthID, extractMetadataDetails } = require("./src/services/verifyService");
+const { verifyMediaBuffer } = require("./src/services/verifyService");
 const { getSupportKeyboard } = require("./src/utils/uiComponents");
 const { STATE_VERIFY_MEDIA } = require("./src/utils/constants");
 const en = require("./src/i18n/en.json");

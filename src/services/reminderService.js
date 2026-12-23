@@ -96,10 +96,15 @@ function reattachReminders(bot) {
   }
 }
 
-function clearAllReminders() {
+function stopReminderTimers() {
   for (const id of Object.keys(reminders)) {
     clearTimeout(reminders[id].timeout);
+    delete reminders[id].timeout;
   }
+}
+
+function clearAllReminders() {
+  stopReminderTimers();
   reminders = {};
   reminderCounter = 0;
   try {
@@ -118,4 +123,4 @@ function getActiveReminders(userId) {
 reminders = loadReminders();
 recomputeCounter();
 
-module.exports = { setReminder, clearAllReminders, getActiveReminders, reattachReminders };
+module.exports = { setReminder, stopReminderTimers, clearAllReminders, getActiveReminders, reattachReminders };
