@@ -89,17 +89,27 @@ async function syncCollectionsWithDB() {
       const doc = await ContentCollection.findOne({ key: collection.key }).lean();
       const hasRemote = !!doc && doc.value !== null && doc.value !== undefined;
       const localSavedAt = collection.localSavedAt();
+      const hasLocal = localSavedAt > 0;
 
-      if (hasRemote && collection.merge && localSavedAt > 0) {
+      if (hasRemote && hasLocal && collection.merge) {
+        // Both sides hold list-type content: merge by id, later update wins.
         collection.set(collection.merge(collection.get(), doc.value));
         logger.info(`Merged "${collection.key}" with MongoDB.`);
-      } else if (hasRemote && (!collection.startedWithFile || doc.savedAt >= Math.floor(localSavedAt))) {
+      } else if (hasRemote && !hasLocal) {
+        // No local copy yet: load from the database.
         collection.adopt(doc.value, doc.savedAt);
         logger.info(`Loaded "${collection.key}" from MongoDB.`);
-      } else if (localSavedAt > 0) {
+      } else if (hasRemote && hasLocal) {
+        // Both sides have content and there is no merge function: keep the
+        // local edits authoritative instead of letting clock skew decide, and
+        // mirror them to the database so the remote copy is updated.
+        await pushToDatabase(collection.key, collection.get());
+        logger.info(`Kept local "${collection.key}" and mirrored it to MongoDB.`);
+      } else if (hasLocal) {
         await pushToDatabase(collection.key, collection.get());
         logger.info(`Mirrored "${collection.key}" to MongoDB.`);
       }
+
       // From here on the local copy is current, also after a reconnect.
       collection.startedWithFile = true;
     } catch (err) {

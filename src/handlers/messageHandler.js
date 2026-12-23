@@ -286,29 +286,29 @@ async function directReply(intent, text, ctx) {
   const { lang } = ctx;
   const menu = { inline_keyboard: [[mainMenuButton(lang)]] };
   switch (intent) {
-    case INTENT_HELP:
-      return { html: ui("help.text", lang), keyboard: menu };
-    case INTENT_IDENTITY:
-      return {
-        html: ui("general.identity", lang),
-        keyboard: { inline_keyboard: [[button(ui("nav.about", lang), "view_about"), mainMenuButton(lang)]] },
-      };
-    case INTENT_GOODBYE:
-      return { html: escapeHTML(pickLocalizedTriggerReply("bye", lang)), keyboard: menu };
-    case INTENT_THANKS:
-      return { html: escapeHTML(pickLocalizedTriggerReply("thanks", lang)), keyboard: menu };
-    case INTENT_TIME: {
-      const time = new Date().toLocaleTimeString("en-GB", { timeZone: "Africa/Addis_Ababa", hour: "2-digit", minute: "2-digit" });
-      return { html: ui("cmd.time", lang, { time }), keyboard: menu };
-    }
-    case INTENT_WEATHER: {
-      const city = extractCity(text);
-      if (!city) return { html: ui("cmd.weather_usage", lang), keyboard: menu };
-      const weather = await getWeather(city);
-      return { html: weather ? formatWeather(weather) : ui("cmd.weather_failed", lang), keyboard: menu };
-    }
-    default:
-      return null;
+  case INTENT_HELP:
+    return { html: ui("help.text", lang), keyboard: menu };
+  case INTENT_IDENTITY:
+    return {
+      html: ui("general.identity", lang),
+      keyboard: { inline_keyboard: [[button(ui("nav.about", lang), "view_about"), mainMenuButton(lang)]] },
+    };
+  case INTENT_GOODBYE:
+    return { html: escapeHTML(pickLocalizedTriggerReply("bye", lang)), keyboard: menu };
+  case INTENT_THANKS:
+    return { html: escapeHTML(pickLocalizedTriggerReply("thanks", lang)), keyboard: menu };
+  case INTENT_TIME: {
+    const time = new Date().toLocaleTimeString("en-GB", { timeZone: "Africa/Addis_Ababa", hour: "2-digit", minute: "2-digit" });
+    return { html: ui("cmd.time", lang, { time }), keyboard: menu };
+  }
+  case INTENT_WEATHER: {
+    const city = extractCity(text);
+    if (!city) return { html: ui("cmd.weather_usage", lang), keyboard: menu };
+    const weather = await getWeather(city);
+    return { html: weather ? formatWeather(weather) : ui("cmd.weather_failed", lang), keyboard: menu };
+  }
+  default:
+    return null;
   }
 }
 

@@ -129,7 +129,7 @@ async function crawl(userId, start, skip = () => false) {
     const helpText = last(await say(101, "/help")).text;
     const documented = [...helpText.matchAll(/(?:^|[\n ])\/([a-z]+)/g)].map((m) => m[1]);
     const listed = PUBLIC_COMMANDS.en.map(([name]) => name);
-    for (const command of new Set([...documented, ...listed, "menu", "home", "portfolio", "ping", "echo", "remind", "weather", "stats"])) {
+    for (const command of new Set([...documented, ...listed, "menu", "home", "portfolio", "ping", "privacy", "remind", "weather", "stats"])) {
       const messages = await say(101, `/${command}`);
       assert.ok(messages.length, `/${command} gave no response`);
       assert.ok(!last(messages).text.includes("not available. Please use the menu"), `/${command} is unknown`);
@@ -168,13 +168,13 @@ async function crawl(userId, start, skip = () => false) {
     assert.ok(last(await say(101, "", { text: undefined, sticker: {} })).text.includes("text message"));
     await say(101, "A POS for <3 shops & a café");
     await press(101, "quote_budget_skip");
-    assert.ok(last(await say(101, "call me")).text.includes("does not look like"));
+    assert.ok(last(await say(101, "call me")).text.includes("not a valid"));
     const review = last(await say(101, "@my_shop_name"));
     assert.ok(review.text.includes("&lt;3 shops &amp; a café") && review.text.includes("@my_shop_name"));
     assert.strictEqual(getAllLeads().length, 0, "Nothing is saved before Submit");
 
     const confirmation = last(await press(101, "form_submit"));
-    assert.ok(confirmation.text.includes("has been received"));
+    assert.ok(confirmation.text.includes("Request received"));
     assert.ok(bot.sent.some((m) => m.chatId === ADMIN && m.text.includes("New service request")));
     await press(101, "form_submit");
     assert.strictEqual(getAllLeads().length, 1, "A second tap must not send it again");
@@ -277,7 +277,7 @@ async function crawl(userId, start, skip = () => false) {
     for (let i = 0; i < 30; i++) {
       await handleMessage({ from: { id: 104, first_name: "Fast", language_code: "en" }, chat: { id: 104, type: "private" }, text: "/help" }, bot);
     }
-    for (const m of bot.sent.filter((s) => s.chatId === 104)) m.text.includes("too quickly") ? warned++ : answered++;
+    for (const m of bot.sent.filter((s) => s.chatId === 104)) m.text.includes("slow down") ? warned++ : answered++;
     assert.strictEqual(warned, 1);
     assert.strictEqual(answered, 20);
   });
@@ -519,12 +519,12 @@ async function crawl(userId, start, skip = () => false) {
     bot.failFor.clear();
 
     assert.ok(last(await press(SUPPORT, "admin_nav_overview")).text.includes("All time: 1"));
-    lead.projectDescription = '=HYPERLINK("x")';
+    lead.projectDescription = "=HYPERLINK(\"x\")";
     bot.documents.length = 0;
     await press(SUPPORT, "admin_export_leads");
     const csv = bot.documents[0].content.toString("utf8");
     assert.strictEqual(bot.documents[0].chatId, SUPPORT);
-    assert.ok(csv.includes(lead.leadId) && csv.includes(`"'=HYPERLINK(""x"")"`), "Customer text must not run as a formula");
+    assert.ok(csv.includes(lead.leadId) && csv.includes("\"'=HYPERLINK(\"\"x\"\")\""), "Customer text must not run as a formula");
     await press(EDITOR, "admin_export_leads");
     assert.ok(bot.answers[0].text.includes("Access Denied") && bot.documents.length === 1);
   });

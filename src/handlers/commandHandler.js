@@ -103,8 +103,12 @@ async function handleCommand(command, args, ctx) {
     remind: () => handleReminder(args, ctx),
     weather: () => handleWeather(args, ctx),
     stats: () => sendScreen(bot, chatId, getStatsText(getUserStats(userId), lang), { inline_keyboard: [[mainMenuButton(lang)]] }),
-    echo: () => bot.sendMessage(chatId, args || ui("cmd.echo_usage", lang)),
+    privacy: () => sendScreen(bot, chatId, ui("cmd.privacy", lang), { inline_keyboard: [[mainMenuButton(lang)]] }),
     forget: () => {
+      clearMemory(userId);
+      return sendScreen(bot, chatId, ui("cmd.forget_done", lang), { inline_keyboard: [[mainMenuButton(lang)]] });
+    },
+    clearhistory: () => {
       clearMemory(userId);
       return sendScreen(bot, chatId, ui("cmd.forget_done", lang), { inline_keyboard: [[mainMenuButton(lang)]] });
     },

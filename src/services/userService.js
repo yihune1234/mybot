@@ -1,4 +1,5 @@
-const { loadJSON, saveJSON } = require("../utils/dataStore");
+const { loadJSON } = require("../utils/dataStore");
+const { schedule, flush: flushPendingWrites } = require("../utils/writeBatcher");
 const logger = require("../utils/logger");
 const { STATS_FILE, USER_LIST_FILE } = require("../utils/constants");
 const { isConnected } = require("../utils/db");
@@ -38,8 +39,8 @@ function trackUser(msg) {
     }
   }
   stats[uid].messageCount++;
-  saveJSON(STATS_FILE, stats);
-  saveJSON(USER_LIST_FILE, userList);
+  schedule(STATS_FILE, stats);
+  schedule(USER_LIST_FILE, userList);
 
   // Async selective persistence in MongoDB
   if (isConnected()) {
@@ -109,7 +110,7 @@ function setUserLanguage(userId, lang) {
   }
   stats[userId].preferredLanguage = lang;
   stats[userId].languageSelected = true;
-  saveJSON(STATS_FILE, stats);
+  schedule(STATS_FILE, stats);
 
   if (isConnected()) {
     User.updateOne(
@@ -155,8 +156,8 @@ async function restoreUsersFromDB() {
       stats[id].languageSelected = true;
     }
   }
-  saveJSON(STATS_FILE, stats);
-  saveJSON(USER_LIST_FILE, userList);
+  schedule(STATS_FILE, stats);
+  schedule(USER_LIST_FILE, userList);
 }
 
 function getAllUsers() {
@@ -165,6 +166,11 @@ function getAllUsers() {
 
 function getStats() {
   return stats;
+}
+
+/** Write any batched changes to disk immediately. Called on shutdown. */
+function flush() {
+  flushPendingWrites();
 }
 
 module.exports = {
@@ -180,4 +186,5 @@ module.exports = {
   hasSelectedLanguage,
   isNewUser,
   restoreUsersFromDB,
+  flush,
 };

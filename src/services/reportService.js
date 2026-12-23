@@ -37,7 +37,7 @@ function getBusinessReport() {
 function csvCell(value) {
   let text = String(value ?? "");
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
+  return `"${text.replace(/"/g, "\"\"")}"`;
 }
 
 const CSV_COLUMNS = [

@@ -1,4 +1,5 @@
-const { loadJSON, saveJSON } = require("../utils/dataStore");
+const { loadJSON } = require("../utils/dataStore");
+const { schedule, flush: flushPendingWrites } = require("../utils/writeBatcher");
 const {
   MEMORY_FILE,
   MEMORY_MAX_MESSAGES,
@@ -70,7 +71,7 @@ function addMemory(userId, role, text) {
     memories[userId].messages = memories[userId].messages.slice(-MEMORY_MAX_MESSAGES);
   }
 
-  saveJSON(MEMORY_FILE, memories);
+  schedule(MEMORY_FILE, memories);
 }
 
 function generateSummary(messages, previousSummary) {
@@ -132,7 +133,7 @@ function setUserState(userId, state, data = {}) {
     ...(memories[userId].session.stateData || {}),
     ...data,
   };
-  saveJSON(MEMORY_FILE, memories);
+  schedule(MEMORY_FILE, memories);
 }
 
 /** Begin a new form without data left over from an earlier one. */
@@ -146,7 +147,7 @@ function clearUserState(userId) {
   if (session && (session.state !== STATE_IDLE || Object.keys(session.stateData || {}).length > 0)) {
     memories[userId].session.state = STATE_IDLE;
     memories[userId].session.stateData = {};
-    saveJSON(MEMORY_FILE, memories);
+    schedule(MEMORY_FILE, memories);
   }
 }
 
@@ -159,7 +160,7 @@ function setLastIntent(userId, intent) {
   ensureUserSession(userId);
   memories[userId].session.lastIntent = intent;
   memories[userId].session.lastIntentTime = Date.now();
-  saveJSON(MEMORY_FILE, memories);
+  schedule(MEMORY_FILE, memories);
 }
 
 function getSelectedService(userId) {
@@ -170,16 +171,21 @@ function getSelectedService(userId) {
 function setSelectedService(userId, service) {
   ensureUserSession(userId);
   memories[userId].session.selectedService = service;
-  saveJSON(MEMORY_FILE, memories);
+  schedule(MEMORY_FILE, memories);
 }
 
 function clearMemory(userId) {
   delete memories[userId];
-  saveJSON(MEMORY_FILE, memories);
+  schedule(MEMORY_FILE, memories);
 }
 
 function getAllMemories() {
   return memories;
+}
+
+/** Write any batched changes to disk immediately. Called on shutdown. */
+function flush() {
+  flushPendingWrites();
 }
 
 module.exports = {
@@ -196,4 +202,5 @@ module.exports = {
   setLastIntent,
   getSelectedService,
   setSelectedService,
+  flush,
 };

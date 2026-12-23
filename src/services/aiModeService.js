@@ -30,14 +30,14 @@ function shouldAttemptAI() {
 function getModeDisplay(mode) {
   const current = mode || getCurrentMode();
   switch (current) {
-    case MODE_RULE_BASED:
-      return "Rule-based only";
-    case MODE_HYBRID:
-      return "Hybrid (AI when no topic matches)";
-    case MODE_AI_ENHANCED:
-      return "AI-enhanced";
-    default:
-      return current;
+  case MODE_RULE_BASED:
+    return "Rule-based only";
+  case MODE_HYBRID:
+    return "Hybrid (AI when no topic matches)";
+  case MODE_AI_ENHANCED:
+    return "AI-enhanced";
+  default:
+    return current;
   }
 }
 

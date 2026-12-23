@@ -350,7 +350,7 @@ function showSettings(ctx) {
     `${heading("Answers and Alerts")}\n\n` +
     `Answer mode: <b>${escapeHTML(getModeDisplay(current))}</b>\n${aiStatus}\n\n` +
     `Copies of customer messages to administrators: <b>${feed ? "On" : "Off"}</b>\n` +
-    `New requests, questions and feedback are always sent to staff.`;
+    "New requests, questions and feedback are always sent to staff.";
   return show(ctx, text, [
     ...modes.filter((mode) => mode !== current).map((mode) => [button(`Use: ${getModeDisplay(mode)}`, `admin_set_mode_${mode}`)]),
     [button(feed ? "Turn Message Copies Off" : "Turn Message Copies On", "admin_toggle_feed")],
@@ -392,7 +392,7 @@ function showStaff(ctx, notice = "") {
   return show(
     ctx,
     `${noticeLine(notice)}${heading("Admin Access")}\n\n${lines.join("\n\n")}\n\n` +
-      `Administrator: full access.\nContent editor: company information, services, products, projects, team and announcements.\nSupport agent: service requests, questions and feedback.`,
+      "Administrator: full access.\nContent editor: company information, services, products, projects, team and announcements.\nSupport agent: service requests, questions and feedback.",
     rows
   );
 }

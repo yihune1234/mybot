@@ -1,13 +1,51 @@
+const { loadJSON, saveJSON } = require("../utils/dataStore");
 const logger = require("../utils/logger");
 const { getAllUsers } = require("./userService");
 const { isBlocked } = require("./blockService");
+const { BROADCAST_STATE_FILE } = require("../utils/constants");
 
 const DELAY_MS = 60; // Telegram allows about 30 messages per second in total.
 
-let running = false;
-
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const isBroadcastRunning = () => running;
+
+// Persisted so a restart does not lose broadcast progress or leave a stuck
+// "running" flag that would block future broadcasts.
+let state = loadState();
+
+function loadState() {
+  try {
+    const saved = loadJSON(BROADCAST_STATE_FILE, null);
+    if (saved && typeof saved === "object") return saved;
+  } catch (err) {
+    logger.error(`Failed to load broadcast state: ${err.message}`);
+  }
+  return { running: false, sent: 0, failed: 0, total: 0, nextIndex: 0, html: null, keyboard: null, recipients: [] };
+}
+
+function saveState() {
+  try {
+    saveJSON(BROADCAST_STATE_FILE, state);
+  } catch (err) {
+    logger.error(`Failed to save broadcast state: ${err.message}`);
+  }
+}
+
+const isBroadcastRunning = () => state.running;
+
+const getBroadcastState = () => state;
+
+/** Continue an interrupted broadcast from where it left off, once a bot
+ * instance is available. Call after startup. */
+function resumeBroadcast(bot) {
+  if (!state.running) return null;
+  if (state.nextIndex >= state.total) {
+    state.running = false;
+    saveState();
+    return null;
+  }
+  return runBroadcastLoop(bot);
+}
+
 const getRecipients = () => getAllUsers().filter((user) => !isBlocked(user.id));
 
 async function deliver(bot, userId, html, keyboard) {
@@ -27,28 +65,52 @@ async function deliver(bot, userId, html, keyboard) {
   }
 }
 
-/** Send one HTML message to every user who is not blocked. */
-async function broadcast(bot, html, keyboard = null) {
-  if (running) throw new Error("Another broadcast is still being sent.");
-  running = true;
-  const result = { sent: 0, failed: 0 };
-  try {
-    for (const user of getRecipients()) {
-      try {
-        await deliver(bot, user.id, html, keyboard);
-        result.sent++;
-      } catch (err) {
-        // Usually a user who stopped the bot.
-        result.failed++;
-        logger.debug(`Broadcast to ${user.id} failed: ${err.message}`);
-      }
-      await wait(DELAY_MS);
+async function runBroadcastLoop(bot) {
+  while (state.nextIndex < state.total) {
+    const userId = state.recipients[state.nextIndex];
+    state.nextIndex++;
+    try {
+      await deliver(bot, userId, state.html, state.keyboard);
+      state.sent++;
+    } catch (err) {
+      state.failed++;
+      logger.debug(`Broadcast to ${userId} failed: ${err.message}`);
     }
-  } finally {
-    running = false;
+    // Persist progress every message so a restart loses at most one recipient.
+    if (state.nextIndex % 10 === 0 || state.nextIndex >= state.total) saveState();
+    await wait(DELAY_MS);
   }
-  logger.info(`Broadcast finished: ${result.sent} sent, ${result.failed} failed.`);
-  return result;
+  state.running = false;
+  saveState();
+  return { sent: state.sent, failed: state.failed };
 }
 
-module.exports = { broadcast, getRecipients, isBroadcastRunning };
+/** Send one HTML message to every user who is not blocked. Progress is
+ * persisted so it can resume after a restart. */
+async function broadcast(bot, html, keyboard = null) {
+  if (state.running) throw new Error("Another broadcast is still being sent.");
+
+  const recipients = getRecipients();
+  state = {
+    running: true,
+    sent: 0,
+    failed: 0,
+    total: recipients.length,
+    nextIndex: 0,
+    html,
+    keyboard,
+    recipients: recipients.map((user) => user.id),
+  };
+  saveState();
+
+  try {
+    const result = await runBroadcastLoop(bot);
+    logger.info(`Broadcast finished: ${result.sent} sent, ${result.failed} failed.`);
+    return result;
+  } finally {
+    state.running = false;
+    saveState();
+  }
+}
+
+module.exports = { broadcast, getRecipients, isBroadcastRunning, getBroadcastState, resumeBroadcast };
