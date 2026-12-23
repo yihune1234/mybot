@@ -14,6 +14,8 @@ const PORT = 38217;
 const calls = [];
 let pendingUpdates = [];
 let updateId = 1;
+let refuse = null; // Lets a test answer a Telegram method with an error.
+let getMeDelay = 0;
 
 const telegram = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
@@ -27,7 +29,12 @@ const telegram = http.createServer((req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: true, result }));
     };
-    if (method === "getMe") return send({ id: 1, is_bot: true, username: "AriitiTechBot" });
+    const refusal = refuse && refuse(method);
+    if (refusal) {
+      res.writeHead(refusal, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ ok: false, error_code: refusal, description: "refused by the test" }));
+    }
+    if (method === "getMe") return setTimeout(send, getMeDelay, { id: 1, is_bot: true, username: "AriitiTechBot" });
     if (method === "getUpdates") {
       const updates = pendingUpdates.filter((u) => u.update_id >= Number(params.offset || 0));
       pendingUpdates = [];
@@ -66,7 +73,7 @@ function startBot(env) {
   const child = spawn(process.execPath, ["-r", preload, "bot.js"], {
     cwd: __dirname,
     // Empty values stop a local .env file from adding live settings.
-    env: { ...process.env, TELEGRAM_BOT_TOKEN: "1:TEST", PORT, MONGO_URI: "", ADMIN_CHAT_ID: "", GEMINI_API_KEY: "", GOOGLE_API_KEY: "", PUBLIC_URL: "", WEBHOOK_SECRET: "", ...env },
+    env: { ...process.env, TELEGRAM_BOT_TOKEN: "1:TEST", PORT, MONGO_URI: "", ADMIN_CHAT_ID: "", GEMINI_API_KEY: "", GOOGLE_API_KEY: "", PUBLIC_URL: "", RENDER_EXTERNAL_URL: "", WEBHOOK_SECRET: "", ...env },
   });
   child.output = "";
   child.stdout.on("data", (d) => { child.output += d; });
@@ -118,6 +125,34 @@ const pass = (text) => console.log(`PASS  ${text}`);
   assert.strictEqual(await bot.exited, 0);
   assert.ok(JSON.parse(fs.readFileSync(path.join(DATA_DIR, "users.json"))).some((u) => u.id === ADMIN));
   pass("Health check responds, and a stop signal saves the data and ends normally");
+
+  // Render: the address comes from RENDER_EXTERNAL_URL, and a message may be what wakes the bot.
+  let refusals = 1;
+  refuse = (method) => (method === "setWebHook" && refusals-- > 0 ? 400 : null);
+  getMeDelay = 1500;
+  bot = startBot({ RENDER: "true", RENDER_EXTERNAL_URL: "https://mybot.onrender.com" });
+  await until(() => calls.some((c) => c.method === "getMe"), "Render startup");
+  assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/`)).status, 503, "Not ready while loading");
+  const early = post(message(ADMIN, "/admin"), secret);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.ok(!sentTo(ADMIN, "Admin Panel"), "An early update waits until the content is loaded");
+  assert.strictEqual(await early, 200);
+  await until(() => sentTo(ADMIN, "Admin Panel"), "the update that woke the bot");
+  assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/`)).status, 200);
+  await until(() => calls.some((c) => c.method === "setMyShortDescription"), "webhook retry");
+  assert.deepStrictEqual(calls.filter((c) => c.method === "setWebHook").map((c) => c.params.url), Array(2).fill("https://mybot.onrender.com/webhook"));
+  assert.ok(!calls.some((c) => c.method === "getUpdates"), "The bot must not poll on Render");
+  bot.kill("SIGTERM");
+  assert.strictEqual(await bot.exited, 0);
+  getMeDelay = 0;
+  pass("Render: uses the webhook without PUBLIC_URL, keeps early updates, and retries the webhook");
+
+  refuse = () => 401;
+  bot = startBot({ RENDER_EXTERNAL_URL: "https://mybot.onrender.com" });
+  assert.strictEqual(await bot.exited, 1);
+  assert.ok(bot.output.includes("does not accept TELEGRAM_BOT_TOKEN"), bot.output);
+  refuse = null;
+  pass("A wrong token stops the start with a clear message");
 
   // Polling
   bot = startBot({});

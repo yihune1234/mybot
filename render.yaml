@@ -1,0 +1,22 @@
+# Render Blueprint. In Render choose New > Blueprint and select this repository.
+# A service that you already created by hand does not read this file.
+services:
+  - type: web
+    name: ariiti-tech-bot
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: node bot.js
+    healthCheckPath: /
+    envVars:
+      # Render asks for these values once. Never write them in this file.
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      # Render deletes local files on every restart, so without a database all content is lost.
+      - key: MONGO_URI
+        sync: false
+      - key: ADMIN_CHAT_ID
+        sync: false
+      # Optional, add in the Render dashboard: GEMINI_API_KEY, WEATHER_API_KEY.
+      # PUBLIC_URL and PORT are not needed. Render provides both.
