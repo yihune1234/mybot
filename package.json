@@ -26,7 +26,7 @@
   "license": "ISC",
   "description": "Official Telegram bot of Ariiti Tech: company information, services, projects, announcements and customer support",
   "engines": {
-    "node": ">=22"
+    "node": ">=22 <25"
   },
   "dependencies": {
     "@google/genai": "^3.0.0",

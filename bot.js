@@ -21,17 +21,25 @@ const { handleMessage, setBotUsername } = require("./src/handlers/messageHandler
 const { handleCallback } = require("./src/handlers/callbackHandler");
 const { mainMenuButton, sendScreen } = require("./src/utils/uiComponents");
 
-const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const TOKEN = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
 if (!TOKEN) {
   console.error("TELEGRAM_BOT_TOKEN is not set. The bot cannot start.");
   process.exit(1);
 }
 
-const PUBLIC_URL = (process.env.PUBLIC_URL || "").replace(/\/+$/, "");
+/** Render sets RENDER_EXTERNAL_URL itself, so PUBLIC_URL is only needed on other hosts. */
+function getPublicUrl() {
+  const url = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || "").trim().replace(/\/+$/, "");
+  return url && !/^https?:\/\//i.test(url) ? `https://${url}` : url;
+}
+
+const PUBLIC_URL = getPublicUrl();
 const useWebhook = !!PUBLIC_URL;
 // Telegram sends this value with every update, which proves where the update came from.
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || crypto.createHash("sha256").update(`webhook:${TOKEN}`).digest("hex");
 const WEBHOOK_BODY_LIMIT = 1024 * 1024;
+const WEBHOOK_ATTEMPTS = 5;
+const WEBHOOK_RETRY_MS = 3000;
 const DB_START_WAIT_MS = 10000;
 const SHUTDOWN_TIMEOUT_MS = 8000;
 
@@ -105,6 +113,17 @@ function hasValidSecret(req) {
   return received.length === expected.length && crypto.timingSafeEqual(received, expected);
 }
 
+// Render starts a sleeping bot when a message arrives, so the first update can come
+// before the stored content is loaded. Updates wait here until it is.
+let isReady = false;
+let markReady;
+const ready = new Promise((resolve) => {
+  markReady = () => {
+    isReady = true;
+    resolve();
+  };
+});
+
 function receiveWebhook(req, res) {
   const finish = (status) => {
     if (res.writableEnded) return;
@@ -122,7 +141,7 @@ function receiveWebhook(req, res) {
     size += chunk.length;
     if (size <= WEBHOOK_BODY_LIMIT) chunks.push(chunk);
   });
-  req.on("end", () => {
+  req.on("end", async () => {
     if (size > WEBHOOK_BODY_LIMIT) return finish(413);
     let update;
     try {
@@ -130,6 +149,7 @@ function receiveWebhook(req, res) {
     } catch (_) {
       return finish(400);
     }
+    await ready;
     // Always confirm a valid update. Otherwise Telegram sends it again and again.
     finish(200);
     try {
@@ -145,8 +165,9 @@ const server = http.createServer((req, res) => {
     receiveWebhook(req, res);
     return;
   }
-  res.writeHead(200, { "Content-Type": "application/json" });
-  res.end(JSON.stringify({ status: "ok", uptime: process.uptime() }));
+  // The host sends traffic to a new version only after this answers 200.
+  res.writeHead(isReady ? 200 : 503, { "Content-Type": "application/json" });
+  res.end(JSON.stringify({ status: isReady ? "ok" : "starting", uptime: process.uptime() }));
 });
 
 server.on("error", (err) => {
@@ -179,6 +200,22 @@ async function updateTelegramProfile() {
   }
 }
 
+/** A new host name can take a moment to become visible to Telegram, so this tries again. */
+async function registerWebhook() {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await bot.setWebHook(`${PUBLIC_URL}/webhook`, { secret_token: WEBHOOK_SECRET });
+      return;
+    } catch (err) {
+      const status = err.response?.statusCode;
+      if (status === 401 || status === 404) throw new Error("Telegram does not accept TELEGRAM_BOT_TOKEN. Copy the token from @BotFather again.");
+      if (attempt >= WEBHOOK_ATTEMPTS) throw err;
+      logger.warn(`Could not set the webhook (attempt ${attempt} of ${WEBHOOK_ATTEMPTS}): ${err.message}`);
+      await new Promise((resolve) => setTimeout(resolve, WEBHOOK_RETRY_MS));
+    }
+  }
+}
+
 async function start() {
   server.listen(PORT, "0.0.0.0", () => logger.info(`HTTP server listening on port ${server.address().port}`));
 
@@ -193,11 +230,13 @@ async function start() {
     logger.warn(`Could not read the bot's profile: ${err.message}`);
   }
 
+  markReady();
+
   if (useWebhook) {
     try {
-      await bot.setWebHook(`${PUBLIC_URL}/webhook`, { secret_token: WEBHOOK_SECRET });
+      await registerWebhook();
     } catch (err) {
-      logger.error(`Failed to set the webhook: ${err.message}`);
+      logger.error(`Failed to set the webhook at ${PUBLIC_URL}/webhook: ${err.message}`);
       process.exit(1);
     }
   } else {
