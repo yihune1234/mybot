@@ -17,6 +17,7 @@ const {
   INTENT_TEAM,
   INTENT_SUPPORT,
   INTENT_ANNOUNCEMENTS,
+  INTENT_REQUESTS,
   INTENT_PRODUCTS,
 } = require("../utils/constants");
 
@@ -49,6 +50,15 @@ const INTENT_DEFINITIONS = {
       "team", "founder", "founders", "founded", "cofounder", "ceo", "leader", "leaders", "leadership", "staff",
       "yihune", "burka", "garee", "hundeessaa", "hoggansa", "ቡድን", "መስራች", "አመራር"
     ],
+  },
+
+  [INTENT_REQUESTS]: {
+    name: INTENT_REQUESTS,
+    phrases: [
+      "my requests", "my request", "status of my request", "request status", "follow my request", "track my request", "check my request",
+      "gaaffii koo", "gaaffiiwwan koo", "haala gaaffii koo", "ጥያቄዎቼ", "የጥያቄዬ ሁኔታ"
+    ],
+    keywords: ["status", "ጥያቄዎቼ"],
   },
 
   [INTENT_SUPPORT]: {

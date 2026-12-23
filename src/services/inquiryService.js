@@ -1,5 +1,6 @@
 const { createCollection, mergeById } = require("./contentStore");
 const { INQUIRIES_FILE } = require("../utils/constants");
+const { createReference } = require("../utils/helpers");
 
 /** Customer questions and feedback. Service requests are leads (leadService). */
 const INQUIRY_TYPES = ["question", "feedback"];
@@ -10,21 +11,11 @@ const store = createCollection("inquiries", INQUIRIES_FILE, [], { merge: mergeBy
 const getAllInquiries = () => store.get();
 const getInquiryById = (id) => getAllInquiries().find((item) => item.id === id) || null;
 
-/** Short reference the customer can quote, for example Q-7KD2MX. */
-function createReference(type) {
-  const prefix = type === "feedback" ? "F" : "Q";
-  let id;
-  do {
-    id = `${prefix}-${Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, "0")}`;
-  } while (getInquiryById(id));
-  return id;
-}
-
 function createInquiry({ type, telegramId, customerName, username, message, lang }) {
   if (!INQUIRY_TYPES.includes(type)) throw new Error(`Unknown inquiry type: ${type}`);
   const now = new Date().toISOString();
   const inquiry = {
-    id: createReference(type),
+    id: createReference(type === "feedback" ? "F" : "Q", getInquiryById),
     type,
     telegramId: Number(telegramId),
     customerName: customerName || "Customer",
@@ -50,14 +41,23 @@ function updateInquiry(id, changes) {
 }
 
 function setInquiryStatus(id, status) {
-  return INQUIRY_STATUSES.includes(status) ? updateInquiry(id, { status }) : null;
+  if (!INQUIRY_STATUSES.includes(status)) return null;
+  return updateInquiry(id, status === "closed" ? { status, awaitingStaff: false } : { status });
 }
 
 function recordInquiryReply(id, text, staffId) {
   const inquiry = getInquiryById(id);
   if (!inquiry) return null;
   const reply = { text, staffId: Number(staffId), sentAt: new Date().toISOString() };
-  return updateInquiry(id, { status: "answered", replies: [...(inquiry.replies || []), reply] });
+  return updateInquiry(id, { status: "answered", awaitingStaff: false, replies: [...(inquiry.replies || []), reply] });
+}
+
+/** The customer wrote again, so the inquiry needs an answer again. */
+function recordInquiryMessage(id, text) {
+  const inquiry = getInquiryById(id);
+  if (!inquiry) return null;
+  const message = { text, from: "customer", sentAt: new Date().toISOString() };
+  return updateInquiry(id, { status: "new", awaitingStaff: true, replies: [...(inquiry.replies || []), message] });
 }
 
 function getInquirySummary() {
@@ -78,5 +78,6 @@ module.exports = {
   createInquiry,
   setInquiryStatus,
   recordInquiryReply,
+  recordInquiryMessage,
   getInquirySummary,
 };

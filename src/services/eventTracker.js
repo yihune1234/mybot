@@ -1,3 +1,4 @@
+const { getUserState } = require("./memoryService");
 const { logUserMessage, logSystemEvent, logError } = require("./actionLogService");
 const {
   notifyNewUser,
@@ -26,7 +27,8 @@ function trackMessage(msg, language, isFirstMessage = false) {
   logUserMessage(userId, userName, username, text, type, language);
 
   if (isFirstMessage) notifyNewUser(userId, userName, username, msg.from?.language_code);
-  if (!isStaff(userId)) notifyUserAction(userId, userName, username, text, type, language);
+  // Form answers are not repeated here: staff get the finished form as one alert.
+  if (!isStaff(userId) && !getUserState(userId).state) notifyUserAction(userId, userName, username, text, type, language);
 }
 
 function trackLanguageSelection(userId, userName, language) {

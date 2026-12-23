@@ -16,6 +16,7 @@ const { init: initNotifier } = require("./src/services/adminNotifier");
 const { trackError, trackSystemEvent } = require("./src/services/eventTracker");
 const { isBlocked } = require("./src/services/blockService");
 const { flushPendingWrites } = require("./src/services/contentStore");
+const { enableBanners, serveBanner } = require("./src/services/bannerService");
 const { registerCommands } = require("./src/services/commandMenuService");
 const { handleMessage, setBotUsername } = require("./src/handlers/messageHandler");
 const { handleCallback } = require("./src/handlers/callbackHandler");
@@ -54,6 +55,7 @@ loadTranslations();
 
 const bot = new TelegramBot(TOKEN, useWebhook ? {} : { polling: { autoStart: false } });
 initNotifier(bot);
+enableBanners(PUBLIC_URL);
 
 // ----------------------------------------------------
 // Updates
@@ -165,6 +167,7 @@ const server = http.createServer((req, res) => {
     receiveWebhook(req, res);
     return;
   }
+  if (serveBanner(req, res)) return;
   // The host sends traffic to a new version only after this answers 200.
   res.writeHead(isReady ? 200 : 503, { "Content-Type": "application/json" });
   res.end(JSON.stringify({ status: isReady ? "ok" : "starting", uptime: process.uptime() }));

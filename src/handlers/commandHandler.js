@@ -25,6 +25,8 @@ const SCREEN_COMMANDS = {
   channels: "channels",
   support: "support",
   announcements: "announcements",
+  solutions: "solutions",
+  requests: "requests",
   language: "language",
   help: "help",
 };

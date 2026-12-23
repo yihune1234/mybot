@@ -1,3 +1,17 @@
+const crypto = require("crypto");
+
+const REFERENCE_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+/** Short reference that is easy to read aloud, for example R-7KD2MX. */
+function createReference(prefix, isTaken) {
+  let reference;
+  do {
+    const code = Array.from({ length: 6 }, () => REFERENCE_CHARS[crypto.randomInt(REFERENCE_CHARS.length)]).join("");
+    reference = `${prefix}-${code}`;
+  } while (isTaken(reference));
+  return reference;
+}
+
 function randomPick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
@@ -19,7 +33,8 @@ function richText(text) {
 /** Plain version of an HTML message, for when Telegram rejects the formatting. */
 function stripHTML(html) {
   return String(html)
-    .replace(/<\/?(b|i|u|s|code|pre|a)(\s[^>]*)?>/gi, "")
+    .replace(/<\/blockquote>(?!\n|$)/gi, "\n")
+    .replace(/<\/?(b|i|u|s|code|pre|a|blockquote)(\s[^>]*)?>/gi, "")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&");
@@ -66,6 +81,7 @@ function truncate(str, maxLen = 60) {
 }
 
 module.exports = {
+  createReference,
   randomPick,
   escapeHTML,
   richText,
